@@ -276,8 +276,7 @@ export default function PlanTripScreen() {
             </>
           ) : null}
 
-          {following.length > 0 ? (
-            <>
+          <>
               <ThemedText type="defaultSemiBold">
                 Davet et ({invitedIds.length}/{MAX_TRIP_INVITES})
               </ThemedText>
@@ -294,8 +293,14 @@ export default function PlanTripScreen() {
                   />
                 ))}
               </ScrollView>
-            </>
-          ) : null}
+              {following.length === 0 ? (
+                <Pressable onPress={() => router.push('/search')} accessibilityRole="button">
+                  <ThemedText type="small" style={{ color: theme.primary }}>
+                    Davet edebilmek için önce birilerini takip et → Gezgin ara
+                  </ThemedText>
+                </Pressable>
+              ) : null}
+          </>
 
           <TextField
             placeholder="Not (isteğe bağlı)"

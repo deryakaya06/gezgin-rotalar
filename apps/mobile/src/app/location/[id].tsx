@@ -346,7 +346,7 @@ export default function LocationDetailScreen() {
               </View>
             ) : null}
 
-            {following.length > 0 ? (
+            {user ? (
               <Card style={styles.inviteCard}>
                 <Pressable
                   style={styles.inviteHead}
@@ -363,7 +363,14 @@ export default function LocationDetailScreen() {
                   </View>
                   <Ionicons name={inviteOpen ? 'chevron-up' : 'chevron-down'} size={18} color={theme.textSecondary} />
                 </Pressable>
-                {inviteOpen ? (
+                {inviteOpen && following.length === 0 ? (
+                  <Pressable onPress={() => router.push('/search')} accessibilityRole="button">
+                    <ThemedText type="small" style={{ color: theme.primary }}>
+                      Davet edebilmek için önce birilerini takip et → Gezgin ara
+                    </ThemedText>
+                  </Pressable>
+                ) : null}
+                {inviteOpen && following.length > 0 ? (
                   <>
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tagChips}>
                       {following.map((person) => (
