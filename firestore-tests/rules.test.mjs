@@ -1283,3 +1283,154 @@ describe('yorumlar', () => {
     );
   });
 });
+
+describe('rozetler', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+
+  /** Kuralları atlayarak alan türlerini açıkça vererek belge yazar. */
+  async function rawSet(path, fields) {
+    const res = await fetch(
+      `http://${fsHost}:${fsPort}/v1/projects/${PROJECT_ID}/databases/(default)/documents/${path}`,
+      {
+        method: 'PATCH',
+        headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fields }),
+      }
+    );
+    assert.ok(res.ok, `rawSet ${path}: ${res.status}`);
+  }
+
+  /** Mekan ve (puanlı ziyaret yapılmış gibi) visits kaydı. */
+  async function visitedPlace(user, id, category, district) {
+    await adminSet(`locations/${id}`, { name: id, description: 'x', category, district });
+    await rawSet(`users/${user.uid}/visits/${id}`, {
+      lastAwardedAt: { timestampValue: new Date().toISOString() },
+      checkInId: { stringValue: 'eski' },
+    });
+    return id;
+  }
+
+  /** Geçmiş tarihli check-in (kuralları atlayarak). */
+  async function pastCheckIn(user, id, locationId, time) {
+    await rawSet(`check_ins/${id}`, {
+      userId: { stringValue: user.uid },
+      locationId: { stringValue: locationId },
+      locationName: { stringValue: locationId },
+      note: { stringValue: '' },
+      points: { integerValue: '0' },
+      createdAt: { timestampValue: new Date(time).toISOString() },
+    });
+    return id;
+  }
+
+  const award = (user, badgeId, evidence, ownerUid = user.uid) =>
+    setDoc(doc(user.db, 'users', ownerUid, 'badges', badgeId), { evidence, earnedAt: serverTimestamp() });
+
+  test('İlk Adım ilk check-in\'den sonra alınır, önce alınamaz; başkası adına yazılamaz', async () => {
+    const bob = await newUser('bob');
+    const alice = await newUser('alice');
+    await assert.rejects(award(bob, 'ilk-adim', []), 'henüz check-in yok');
+    await checkInBatch(bob);
+    await assert.rejects(award(alice, 'ilk-adim', [], bob.uid), 'başkası adına');
+    await award(bob, 'ilk-adim', []);
+    assert.ok((await getDoc(doc(alice.db, 'users', bob.uid, 'badges', 'ilk-adim'))).exists(), 'herkes görür');
+  });
+
+  test('rozet değiştirilemez, silinemez, bilinmeyen rozet yazılamaz', async () => {
+    const bob = await newUser('bob');
+    await checkInBatch(bob);
+    await award(bob, 'ilk-adim', []);
+    await assert.rejects(updateDoc(doc(bob.db, 'users', bob.uid, 'badges', 'ilk-adim'), { evidence: ['x'] }));
+    await assert.rejects(writeBatch(bob.db).delete(doc(bob.db, 'users', bob.uid, 'badges', 'ilk-adim')).commit());
+    await assert.rejects(award(bob, 'efsane', []));
+  });
+
+  test('Kaşif: 5 farklı ziyaret edilmiş mekan; uydurma ya da tekrar kanıt reddedilir', async () => {
+    const bob = await newUser('bob');
+    const ids = [];
+    for (let i = 0; i < 5; i++) ids.push(await visitedPlace(bob, `${bob.uid}-k${i}`, 'Park', 'Fatih'));
+    await assert.rejects(award(bob, 'kasif', [...ids.slice(0, 4), 'hic-gidilmedi']), 'ziyaret yok');
+    await assert.rejects(award(bob, 'kasif', [...ids.slice(0, 4), ids[0]]), 'tekrar');
+    await award(bob, 'kasif', ids);
+  });
+
+  test('Müze Kurdu: üç mekan da müze olmalı', async () => {
+    const bob = await newUser('bob');
+    const m = [];
+    for (let i = 0; i < 3; i++) m.push(await visitedPlace(bob, `${bob.uid}-m${i}`, 'Müze', 'Beyoğlu'));
+    const park = await visitedPlace(bob, `${bob.uid}-p`, 'Park', 'Beyoğlu');
+    await assert.rejects(award(bob, 'muze', [m[0], m[1], park]));
+    await award(bob, 'muze', m);
+  });
+
+  test('Semt Semt: üç farklı ilçe', async () => {
+    const bob = await newUser('bob');
+    const a = await visitedPlace(bob, `${bob.uid}-a`, 'Park', 'Fatih');
+    const b = await visitedPlace(bob, `${bob.uid}-b`, 'Park', 'Fatih');
+    const c = await visitedPlace(bob, `${bob.uid}-c`, 'Park', 'Kadıköy');
+    const d = await visitedPlace(bob, `${bob.uid}-d`, 'Park', 'Sarıyer');
+    await assert.rejects(award(bob, 'semt-semt', [a, b, c]), 'aynı ilçe');
+    await award(bob, 'semt-semt', [a, c, d]);
+  });
+
+  test('Üç Gün Üst Üste: ardışık günler; boşluk ya da başkasının check-in\'i reddedilir', async () => {
+    const bob = await newUser('bob');
+    const alice = await newUser('alice');
+    const base = Date.UTC(2026, 10, 10, 12);
+    const d1 = await pastCheckIn(bob, `${bob.uid}-s1`, 'galata', base);
+    const d2 = await pastCheckIn(bob, `${bob.uid}-s2`, 'galata', base + DAY);
+    const d3 = await pastCheckIn(bob, `${bob.uid}-s3`, 'galata', base + 2 * DAY);
+    const gap = await pastCheckIn(bob, `${bob.uid}-s4`, 'galata', base + 4 * DAY);
+    const other = await pastCheckIn(alice, `${alice.uid}-s3`, 'galata', base + 2 * DAY);
+    await assert.rejects(award(bob, 'seri', [d1, d2, gap]), 'boşluk');
+    await assert.rejects(award(bob, 'seri', [d1, d2, other]), 'başkasının');
+    await award(bob, 'seri', [d1, d2, d3]);
+  });
+
+  test('Maraton: aynı gün üç farklı ilçe', async () => {
+    const bob = await newUser('bob');
+    const base = Date.UTC(2026, 10, 10, 9);
+    for (const [id, district] of [['ma', 'Fatih'], ['mb', 'Beşiktaş'], ['mc', 'Üsküdar']]) {
+      await adminSet(`locations/${bob.uid}-${id}`, { name: id, description: 'x', district });
+    }
+    const a = await pastCheckIn(bob, `${bob.uid}-c1`, `${bob.uid}-ma`, base);
+    const b = await pastCheckIn(bob, `${bob.uid}-c2`, `${bob.uid}-mb`, base + 2 * 60 * 60 * 1000);
+    const c = await pastCheckIn(bob, `${bob.uid}-c3`, `${bob.uid}-mc`, base + 5 * 60 * 60 * 1000);
+    const nextDay = await pastCheckIn(bob, `${bob.uid}-c4`, `${bob.uid}-mc`, base + DAY);
+    await assert.rejects(award(bob, 'maraton', [a, b, nextDay]), 'farklı gün');
+    await award(bob, 'maraton', [a, b, c]);
+  });
+
+  test('Yüz Puan ve Sosyal Gezgin', async () => {
+    const bob = await newUser('bob');
+    await assert.rejects(award(bob, 'yuz-puan', []));
+    const friends = [];
+    for (let i = 0; i < 5; i++) {
+      const friend = await newUser(`f${i}`);
+      await followBatch(bob, friend.uid);
+      friends.push(friend.uid);
+    }
+    const stranger = await newUser('stranger');
+    await assert.rejects(award(bob, 'sosyal', [...friends.slice(0, 4), stranger.uid]));
+    await award(bob, 'sosyal', friends);
+    await adminSet(`users/${bob.uid}`, { displayName: 'bob', accountType: 'couple', totalPoints: 100, visitCount: 10 });
+    await award(bob, 'yuz-puan', []);
+  });
+
+  test('Ekip Ruhu: yalnızca katılınan plan, bekleyen davet sayılmaz', async () => {
+    const owner = await newUser('owner');
+    const ayse = await newUser('ayse');
+    await followBatch(owner, ayse.uid);
+    const ref = doc(collection(owner.db, 'planned_trips'));
+    await setDoc(ref, {
+      userId: owner.uid, title: 'Tur', date: '2026-12-20', locationIds: ['galata'], locationNames: ['Galata Kulesi'],
+      note: '', invitedIds: [ayse.uid], memberIds: [], createdAt: serverTimestamp(),
+    });
+    await assert.rejects(award(ayse, 'ekip', [ref.id]), 'henüz katılmadı');
+    await updateDoc(doc(ayse.db, 'planned_trips', ref.id), {
+      invitedIds: arrayRemove(ayse.uid),
+      memberIds: arrayUnion(ayse.uid),
+    });
+    await award(ayse, 'ekip', [ref.id]);
+  });
+});

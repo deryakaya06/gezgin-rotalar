@@ -1,0 +1,118 @@
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  where,
+} from 'firebase/firestore';
+import {
+  BADGES,
+  COLLECTIONS,
+  evaluateBadge,
+  type BadgeDefinition,
+  type BadgeId,
+  type BadgeInputs,
+  type CheckIn,
+  type FirestoreTimestamp,
+  type UserProfile,
+} from '@repo/shared';
+
+import { db } from '@/firebase';
+import { fetchLocations } from '@/services/locations';
+
+/** Rozet hesaplamasında bakılan en fazla check-in sayısı. */
+const CHECK_IN_WINDOW = 300;
+
+export type EarnedBadges = ReadonlyMap<BadgeId, Date | null>;
+
+/** Kullanıcının kazandığı rozetler (id → kazanma zamanı); herkes okuyabilir. */
+export function subscribeBadges(
+  uid: string,
+  onData: (earned: EarnedBadges) => void,
+  onError: (error: Error) => void
+) {
+  return onSnapshot(
+    collection(db, COLLECTIONS.users, uid, 'badges'),
+    (snapshot) =>
+      onData(
+        new Map(
+          snapshot.docs.map((d) => [
+            d.id as BadgeId,
+            (d.get('earnedAt') as FirestoreTimestamp | null)?.toDate?.() ?? null,
+          ])
+        )
+      ),
+    onError
+  );
+}
+
+/** Rozetleri hesaplamak için gereken her şey (yalnızca kullanıcının kendisi için okunabilir). */
+export async function fetchBadgeInputs(uid: string): Promise<BadgeInputs> {
+  const [userSnap, checkIns, visits, following, joined, locations] = await Promise.all([
+    getDoc(doc(db, COLLECTIONS.users, uid)),
+    getDocs(
+      query(
+        collection(db, COLLECTIONS.checkIns),
+        where('userId', '==', uid),
+        orderBy('createdAt', 'desc'),
+        limit(CHECK_IN_WINDOW)
+      )
+    ),
+    getDocs(collection(db, COLLECTIONS.users, uid, 'visits')),
+    getDocs(collection(db, COLLECTIONS.users, uid, 'following')),
+    getDocs(query(collection(db, COLLECTIONS.plannedTrips), where('memberIds', 'array-contains', uid))),
+    fetchLocations(),
+  ]);
+  const profile = userSnap.data() as Partial<UserProfile> | undefined;
+  return {
+    visitCount: profile?.visitCount ?? 0,
+    totalPoints: profile?.totalPoints ?? 0,
+    visitedLocationIds: visits.docs.map((d) => d.id),
+    checkIns: checkIns.docs.flatMap((d) => {
+      const data = d.data() as CheckIn;
+      const time = data.createdAt?.toDate?.().getTime();
+      return time ? [{ id: d.id, locationId: data.locationId, time }] : [];
+    }),
+    locations: new Map(locations.map((l) => [l.id, l])),
+    followingIds: following.docs.map((d) => d.id),
+    joinedTripIds: joined.docs.map((d) => d.id),
+  };
+}
+
+/**
+ * Hak edilip henüz yazılmamış rozetleri kanıtlarıyla yazar. Kurallar kanıtı reddederse
+ * (ör. veri değişti) o rozet atlanır. Yeni kazanılanları döndürür.
+ */
+export async function claimNewBadges(
+  uid: string,
+  earned: EarnedBadges,
+  inputs?: BadgeInputs
+): Promise<BadgeDefinition[]> {
+  const data = inputs ?? (await fetchBadgeInputs(uid));
+  const candidates = BADGES.flatMap((badge) => {
+    if (earned.has(badge.id)) return [];
+    const { evidence } = evaluateBadge(badge.id, data);
+    return evidence ? [{ badge, evidence }] : [];
+  });
+  const results = await Promise.allSettled(
+    candidates.map(({ badge, evidence }) =>
+      setDoc(doc(db, COLLECTIONS.users, uid, 'badges', badge.id), { evidence, earnedAt: serverTimestamp() })
+    )
+  );
+  results.forEach((r, i) => {
+    if (r.status === 'rejected') console.log(`Rozet yazılamadı (${candidates[i].badge.id}):`, r.reason?.message);
+  });
+  return candidates.filter((_, i) => results[i].status === 'fulfilled').map((c) => c.badge);
+}
+
+/** Kazanılmış rozetleri okuyup yenilerini yazar (ör. check-in'den sonra). */
+export async function checkForNewBadges(uid: string) {
+  const snapshot = await getDocs(collection(db, COLLECTIONS.users, uid, 'badges'));
+  return claimNewBadges(uid, new Map(snapshot.docs.map((d) => [d.id as BadgeId, null])));
+}

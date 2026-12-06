@@ -3,6 +3,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 
+import { BadgeShelf } from '@/components/badge-shelf';
 import { ProfileSummary } from '@/components/profile-summary';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -43,6 +44,7 @@ export default function ProfileScreen() {
 
           <Button title="Profili Düzenle" variant="outline" onPress={() => router.push('/settings/edit-profile')} />
           <Button title="Lider Tablosunu Gör" onPress={() => router.push('/leaderboard')} />
+          {user ? <BadgeShelf uid={user.uid} own /> : null}
         </ScrollView>
       </SafeAreaView>
     </ThemedView>

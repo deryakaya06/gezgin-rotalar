@@ -37,6 +37,7 @@ import { useAuth } from '@/context/auth';
 import { useRecommender } from '@/hooks/use-recommender';
 import { useScrollToInput } from '@/hooks/use-scroll-to-input';
 import { useTheme } from '@/hooks/use-theme';
+import { checkForNewBadges } from '@/services/badges';
 import { createCheckIn } from '@/services/checkins';
 import { inviteToPlace } from '@/services/invites';
 import { directionsUrl, fetchLocation } from '@/services/locations';
@@ -187,6 +188,12 @@ export default function LocationDetailScreen() {
         setNote('');
         setPhoto(null);
         setTaggedIds([]);
+        // Bu check-in yeni bir rozet kazandırdıysa mesaja eklenir.
+        checkForNewBadges(user.uid)
+          .then((won) => {
+            if (won.length) setMessage((prev) => `${prev}\n🎉 Yeni rozet: ${won.map((b) => b.title).join(', ')}`);
+          })
+          .catch((error) => console.log('Rozetler denetlenemedi:', error.message));
       })
       .catch((error) => {
         setMessage('Hata: ' + error.message);

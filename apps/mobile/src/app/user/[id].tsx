@@ -14,6 +14,7 @@ import {
 } from 'firebase/firestore';
 import { COLLECTIONS, type CheckIn, type UserProfile, type WithId } from '@repo/shared';
 
+import { BadgeShelf } from '@/components/badge-shelf';
 import { BlockButton } from '@/components/block-button';
 import { FollowButton } from '@/components/follow-button';
 import { ProfileSummary } from '@/components/profile-summary';
@@ -93,6 +94,7 @@ export default function UserProfileScreen() {
                       <BlockButton userId={id} name={profile?.displayName ?? 'Bu kullanıcı'} blocked={blocked} />
                     </View>
                   </ProfileSummary>
+                  {blocked ? null : <BadgeShelf uid={id} own={false} />}
                   {blocked ? null : <ThemedText type="defaultSemiBold">{"Son Check-in'ler"}</ThemedText>}
                 </>
               )}

@@ -172,6 +172,99 @@ service cloud.firestore {
         && canInvite(owner, list, 4);
     }
 
+    // ---------------------------------------------------------------- rozetler
+    // packages/shared/src/badges.ts ile aynı olmalı. Kanıtlar sabit uzunlukta olduğu için
+    // elemanlar tek tek denetlenir (kurallarda döngü yok, istek başına en fazla 10 okuma).
+
+    // Mekanda puanlı check-in yapılmış (visits kaydı var) ve kategorisi uyuyor.
+    function visitedWithCategory(uid, locationId, category) {
+      return exists(visitPath(uid, locationId))
+        && get(locationPath(locationId)).data.get('category', '') == category;
+    }
+
+    function categoryBadge(uid, ev, category) {
+      return ev.size() == 3
+        && ev.toSet().size() == 3
+        && visitedWithCategory(uid, ev[0], category)
+        && visitedWithCategory(uid, ev[1], category)
+        && visitedWithCategory(uid, ev[2], category);
+    }
+
+    function districtOf(locationId) {
+      return get(locationPath(locationId)).data.get('district', '');
+    }
+
+    function threeDistricts(a, b, c) {
+      return a != '' && b != '' && c != '' && [a, b, c].toSet().size() == 3;
+    }
+
+    function explorerBadge(uid, ev) {
+      return ev.size() == 5
+        && ev.toSet().size() == 5
+        && exists(visitPath(uid, ev[0]))
+        && exists(visitPath(uid, ev[1]))
+        && exists(visitPath(uid, ev[2]))
+        && exists(visitPath(uid, ev[3]))
+        && exists(visitPath(uid, ev[4]));
+    }
+
+    function districtsBadge(uid, ev) {
+      return ev.size() == 3
+        && exists(visitPath(uid, ev[0]))
+        && exists(visitPath(uid, ev[1]))
+        && exists(visitPath(uid, ev[2]))
+        && threeDistricts(districtOf(ev[0]), districtOf(ev[1]), districtOf(ev[2]));
+    }
+
+    // Üç check-in kullanıcının ve ardışık üç UTC gününde.
+    function streakBadge(uid, ev) {
+      let a = get(checkInPath(ev[0])).data;
+      let b = get(checkInPath(ev[1])).data;
+      let c = get(checkInPath(ev[2])).data;
+      return ev.size() == 3
+        && a.userId == uid && b.userId == uid && c.userId == uid
+        && b.createdAt.date() == a.createdAt.date() + duration.value(1, 'd')
+        && c.createdAt.date() == b.createdAt.date() + duration.value(1, 'd');
+    }
+
+    // Üç check-in kullanıcının, aynı UTC gününde ve üç farklı ilçede.
+    function marathonBadge(uid, ev) {
+      let a = get(checkInPath(ev[0])).data;
+      let b = get(checkInPath(ev[1])).data;
+      let c = get(checkInPath(ev[2])).data;
+      return ev.size() == 3
+        && a.userId == uid && b.userId == uid && c.userId == uid
+        && a.createdAt.date() == b.createdAt.date()
+        && b.createdAt.date() == c.createdAt.date()
+        && threeDistricts(districtOf(a.locationId), districtOf(b.locationId), districtOf(c.locationId));
+    }
+
+    function socialBadge(uid, ev) {
+      return ev.size() == 5
+        && ev.toSet().size() == 5
+        && exists(followingPath(uid, ev[0]))
+        && exists(followingPath(uid, ev[1]))
+        && exists(followingPath(uid, ev[2]))
+        && exists(followingPath(uid, ev[3]))
+        && exists(followingPath(uid, ev[4]));
+    }
+
+    function validBadge(uid, badgeId, ev) {
+      return (badgeId == 'ilk-adim' && ev.size() == 0 && get(userPath(uid)).data.visitCount >= 1)
+        || (badgeId == 'yuz-puan' && ev.size() == 0 && get(userPath(uid)).data.totalPoints >= 100)
+        || (badgeId == 'kasif' && explorerBadge(uid, ev))
+        || (badgeId == 'muze' && categoryBadge(uid, ev, 'Müze'))
+        || (badgeId == 'tarih' && categoryBadge(uid, ev, 'Tarihi'))
+        || (badgeId == 'doga' && categoryBadge(uid, ev, 'Park'))
+        || (badgeId == 'manzara' && categoryBadge(uid, ev, 'Manzara'))
+        || (badgeId == 'lezzet' && categoryBadge(uid, ev, 'Lezzet'))
+        || (badgeId == 'semt-semt' && districtsBadge(uid, ev))
+        || (badgeId == 'seri' && streakBadge(uid, ev))
+        || (badgeId == 'maraton' && marathonBadge(uid, ev))
+        || (badgeId == 'sosyal' && socialBadge(uid, ev))
+        || (badgeId == 'ekip' && ev.size() == 1 && uid in get(tripPath(ev[0])).data.get('memberIds', []));
+    }
+
     function likePath(checkInId, uid) {
       return /databases/$(database)/documents/check_ins/$(checkInId)/likes/$(uid);
     }
@@ -392,6 +485,18 @@ service cloud.firestore {
           && exists(userPath(targetId))
           && request.resource.data.keys().hasOnly(['createdAt'])
           && request.resource.data.createdAt == request.time;
+      }
+
+      // Rozetler herkese açıktır; yalnızca sahibi, kanıtı doğrulanınca bir kez yazar.
+      match /badges/{badgeId} {
+        allow read: if signedIn();
+        allow create: if isOwner(uid)
+          && request.resource.data.keys().hasOnly(['evidence', 'earnedAt'])
+          && request.resource.data.keys().hasAll(['evidence', 'earnedAt'])
+          && request.resource.data.earnedAt == request.time
+          && request.resource.data.evidence is list
+          && validBadge(uid, badgeId, request.resource.data.evidence);
+        allow update, delete: if false;
       }
 
       // Mekan başına son puan alınan zaman; 24 saat kuralını uygulamak için.
