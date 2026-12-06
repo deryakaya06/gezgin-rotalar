@@ -489,3 +489,228 @@ export function evaluateHitRate(
   }
   return { users, hits, hitRate: users === 0 ? 0 : hits / users };
 }
+
+// ---------------------------------------------------------------- ağırlık öğrenme
+
+/**
+ * Öneri sinyallerinin ağırlıklarını veriden öğrenme (denetimli öğrenme, lojistik regresyon).
+ *
+ * recommend.ts dört sinyal üretir: benzer gezginler, zevke uyum, popülerlik, mekan puanı.
+ * "Karma" stratejide bunların ağırlıkları elle seçilmiştir. Burada ağırlıklar veriden öğrenilir:
+ *
+ *  - Pozitif örnek: bir kullanıcının gerçekten gittiği mekan. Veri sızıntısı olmasın diye o
+ *    ziyaret eğitim verisinden çıkarılır, model kalanla yeniden kurulur ve mekanın sinyalleri
+ *    bu modelle hesaplanır ("birini dışarıda bırak").
+ *  - Negatif örnek: aynı anda kullanıcının gitmediği, rastgele seçilen mekanlar
+ *    (negatif örnekleme) ve kullanıcının "Bunu önerme" dediği mekanlar.
+ *
+ * P(gider | sinyaller) = σ(b + w·x) modeli L2 düzenlemeli gradyan inişiyle eğitilir. Pozitif
+ * katsayılar normalize edilerek öneri ağırlığına dönüşür. Kişisel model, genel modelin
+ * katsayılarını ön bilgi (prior) alıp kullanıcının kendi örnekleriyle ince ayar yapar.
+ */
+
+export type TrainingExample = { features: SignalWeights; label: 0 | 1 };
+
+export type LogisticModel = {
+  bias: number;
+  coefficients: SignalWeights;
+  /** Eğitim sonundaki ortalama log-kayıp (düzenleme hariç). */
+  loss: number;
+  examples: number;
+};
+
+const SIGNALS = ['collaborative', 'content', 'popularity', 'quality'] as const;
+
+const sigmoid = (z: number) => 1 / (1 + Math.exp(-z));
+
+function score(model: Pick<LogisticModel, 'bias' | 'coefficients'>, x: SignalWeights) {
+  let z = model.bias;
+  for (const key of SIGNALS) z += model.coefficients[key] * x[key];
+  return z;
+}
+
+/** Olasılık: bu sinyallere sahip mekana gidilme ihtimali. */
+export function predict(model: Pick<LogisticModel, 'bias' | 'coefficients'>, x: SignalWeights) {
+  return sigmoid(score(model, x));
+}
+
+/**
+ * Toplu gradyan inişi. prior verilirse L2 cezası sıfıra değil prior katsayılarına doğru
+ * çeker (az örnekli kişisel modelin genel modelden fazla sapmaması için).
+ * Pozitif ve negatif örnekler sınıf dengesizliğine karşı eşit toplam ağırlık alır.
+ */
+export function fitLogisticRegression(
+  examples: TrainingExample[],
+  options: {
+    epochs?: number;
+    learningRate?: number;
+    l2?: number;
+    prior?: Pick<LogisticModel, 'bias' | 'coefficients'>;
+  } = {}
+): LogisticModel {
+  const epochs = options.epochs ?? 500;
+  const learningRate = options.learningRate ?? 0.5;
+  const l2 = options.l2 ?? 0.01;
+  const prior = options.prior ?? {
+    bias: 0,
+    coefficients: { collaborative: 0, content: 0, popularity: 0, quality: 0 },
+  };
+  const model = { bias: prior.bias, coefficients: { ...prior.coefficients } };
+
+  const positives = examples.filter((e) => e.label === 1).length;
+  const negatives = examples.length - positives;
+  const sampleWeight = (e: TrainingExample) =>
+    positives === 0 || negatives === 0 ? 1 : e.label === 1 ? examples.length / (2 * positives) : examples.length / (2 * negatives);
+
+  const n = examples.length || 1;
+  for (let epoch = 0; epoch < epochs; epoch++) {
+    let gradBias = 0;
+    const grad: SignalWeights = { collaborative: 0, content: 0, popularity: 0, quality: 0 };
+    for (const example of examples) {
+      const error = (predict(model, example.features) - example.label) * sampleWeight(example);
+      gradBias += error;
+      for (const key of SIGNALS) grad[key] += error * example.features[key];
+    }
+    model.bias -= (learningRate * gradBias) / n;
+    for (const key of SIGNALS) {
+      const penalty = l2 * (model.coefficients[key] - prior.coefficients[key]);
+      model.coefficients[key] -= learningRate * (grad[key] / n + penalty);
+    }
+  }
+
+  let loss = 0;
+  for (const example of examples) {
+    const p = Math.min(1 - 1e-12, Math.max(1e-12, predict(model, example.features)));
+    loss -= example.label === 1 ? Math.log(p) : Math.log(1 - p);
+  }
+  return { ...model, loss: loss / n, examples: examples.length };
+}
+
+/** Katsayıları öneri ağırlıklarına çevirir: negatifler 0, kalanlar toplamı 1 olacak şekilde. */
+export function coefficientsToWeights(coefficients: SignalWeights): SignalWeights | null {
+  const positive = SIGNALS.map((key) => Math.max(0, coefficients[key]));
+  const total = positive.reduce((a, b) => a + b, 0);
+  if (total <= 0) return null;
+  return {
+    collaborative: positive[0]! / total,
+    content: positive[1]! / total,
+    popularity: positive[2]! / total,
+    quality: positive[3]! / total,
+  };
+}
+
+/** Tekrarlanabilir sözde rastgele sayı üreteci (aynı veriyle aynı model). */
+function seededRandom(seed: number) {
+  let state = seed >>> 0 || 1;
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 2 ** 32;
+  };
+}
+
+/** Kullanıcının mekanları, son ziyareti önce. */
+function placesByRecency(list: Interaction[]) {
+  const last = new Map<string, number>();
+  for (const i of list) last.set(i.locationId, Math.max(last.get(i.locationId) ?? 0, i.time));
+  return [...last.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id);
+}
+
+/**
+ * Genel eğitim kümesi. excludeLatest ise her kullanıcının son gittiği mekan hiç kullanılmaz;
+ * böylece evaluateHitRate o mekanlarla adil bir test yapabilir.
+ */
+export function buildTrainingExamples(
+  interactions: Interaction[],
+  items: ItemInfo[],
+  options: {
+    now?: number;
+    positivesPerUser?: number;
+    negativesPerPositive?: number;
+    excludeLatest?: boolean;
+    seed?: number;
+  } = {}
+): TrainingExample[] {
+  const now = options.now ?? Math.max(0, ...interactions.map((i) => i.time));
+  const positivesPerUser = options.positivesPerUser ?? 2;
+  const negativesPerPositive = options.negativesPerPositive ?? 4;
+  const random = seededRandom(options.seed ?? 7);
+
+  const byUser = new Map<string, Interaction[]>();
+  for (const i of interactions) byUser.set(i.userId, [...(byUser.get(i.userId) ?? []), i]);
+
+  let data = interactions;
+  const heldOut = new Set<string>();
+  if (options.excludeLatest) {
+    for (const [userId, list] of byUser) {
+      const places = placesByRecency(list);
+      if (places.length >= 2) heldOut.add(`${userId}|${places[0]}`);
+    }
+    data = interactions.filter((i) => !heldOut.has(`${i.userId}|${i.locationId}`));
+  }
+
+  const examples: TrainingExample[] = [];
+  for (const [userId, list] of byUser) {
+    const places = placesByRecency(list).filter((id) => !heldOut.has(`${userId}|${id}`));
+    // Tek mekanlı kullanıcıda o mekan çıkarılınca kişisel sinyal kalmaz; öğretici değildir.
+    if (places.length < 2) continue;
+    const visited = new Set(places);
+    for (const target of places.slice(0, positivesPerUser)) {
+      const model = trainRecommender(
+        data.filter((i) => !(i.userId === userId && i.locationId === target)),
+        items,
+        now
+      );
+      const parts = new Map(
+        recommendLocations(model, userId, { includeVisited: true, limit: items.length }).map((r) => [r.id, r.parts])
+      );
+      examples.push({ features: parts.get(target)!, label: 1 });
+      const candidates = items.filter((item) => !visited.has(item.id));
+      for (let k = 0; k < negativesPerPositive && candidates.length > 0; k++) {
+        const [negative] = candidates.splice(Math.floor(random() * candidates.length), 1);
+        examples.push({ features: parts.get(negative!.id)!, label: 0 });
+      }
+    }
+  }
+  return examples;
+}
+
+/** Bütün kullanıcıların verisinden genel ağırlıkları öğrenir. */
+export function learnSignalWeights(
+  interactions: Interaction[],
+  items: ItemInfo[],
+  options: Parameters<typeof buildTrainingExamples>[2] = {}
+) {
+  const model = fitLogisticRegression(buildTrainingExamples(interactions, items, options));
+  return { model, weights: coefficientsToWeights(model.coefficients) };
+}
+
+/**
+ * Kişisel ince ayar: kullanıcının gittiği mekanlar pozitif, "Bunu önerme" dedikleri negatif.
+ * Genel model prior olarak kullanılır; örnek azsa sonuç genel modele yakın kalır.
+ */
+export function personalizeWeights(
+  model: RecommenderModel,
+  userId: string,
+  general: Pick<LogisticModel, 'bias' | 'coefficients'>,
+  dismissedIds: ReadonlySet<string>
+) {
+  const visited = model.matrix.get(userId);
+  const parts = new Map(
+    recommendLocations(model, userId, { includeVisited: true, limit: model.itemsById.size }).map((r) => [r.id, r.parts])
+  );
+  const examples: TrainingExample[] = [];
+  for (const id of visited?.keys() ?? []) {
+    const features = parts.get(id);
+    if (features) examples.push({ features, label: 1 });
+  }
+  for (const id of dismissedIds) {
+    const features = parts.get(id);
+    if (features && !visited?.has(id)) examples.push({ features, label: 0 });
+  }
+  if (examples.length === 0 || !examples.some((e) => e.label === 0)) {
+    return { model: { ...general, loss: 0, examples: 0 }, weights: coefficientsToWeights(general.coefficients) };
+  }
+  // Prior'a doğru güçlü çekim: birkaç "Bunu önerme" modeli tamamen değiştirmesin.
+  const personal = fitLogisticRegression(examples, { prior: general, l2: 0.2, epochs: 300 });
+  return { model: personal, weights: coefficientsToWeights(personal.coefficients) };
+}

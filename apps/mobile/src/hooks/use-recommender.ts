@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  learnSignalWeights,
   trainRecommender,
   type Interaction,
   type Location,
@@ -21,6 +22,8 @@ export type RecommenderData = {
   locationsById: Map<string, WithId<Location>>;
   /** Eğitim verisi (modeli değerlendirmek için saklanır). */
   interactions: Interaction[];
+  /** Lojistik regresyonla bütün kullanıcıların verisinden öğrenilen sinyal ağırlıkları. */
+  learned: ReturnType<typeof learnSignalWeights>;
 };
 
 let cache: { at: number; promise: Promise<RecommenderData> } | null = null;
@@ -34,6 +37,7 @@ export function loadRecommender(force = false): Promise<RecommenderData> {
       locations,
       locationsById: new Map(locations.map((l) => [l.id, l])),
       interactions,
+      learned: learnSignalWeights(interactions, locations),
     })
   );
   cache = { at: Date.now(), promise };

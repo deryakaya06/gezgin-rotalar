@@ -1,10 +1,13 @@
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import {
   RECOMMENDATION_STRATEGIES,
   evaluateHitRate,
+  learnSignalWeights,
+  personalizeWeights,
   recommendLocations,
   type RecommendationStrategy,
   type SignalWeights,
@@ -19,10 +22,16 @@ import { Chip } from '@/components/ui/chip';
 import { FadeInItem } from '@/components/ui/motion';
 import { ContentColumn, Radius, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth';
+import { useDismissedPlaces } from '@/hooks/use-dismissed-places';
 import { useRecommender } from '@/hooks/use-recommender';
 import { useTheme } from '@/hooks/use-theme';
 
 const LIST_SIZE = 15;
+
+/** Elle ayarlanmış stratejiler ve veriden öğrenilen ağırlıklar. */
+type Choice = RecommendationStrategy | 'ogrenilmis';
+const LEARNED_LABEL = 'Öğrenilmiş (ML)';
+
 
 const SIGNAL_LABELS: Record<keyof SignalWeights, string> = {
   collaborative: 'Benzer gezginler',
@@ -55,13 +64,23 @@ export default function RecommendationsScreen() {
   const theme = useTheme();
   const { user } = useAuth();
   const { data, error, reload } = useRecommender();
-  const [strategy, setStrategy] = useState<RecommendationStrategy>('karma');
+  const [strategy, setStrategy] = useState<Choice>('ogrenilmis');
+  const { dismissedIds, dismiss, clear } = useDismissedPlaces();
   const [includeVisited, setIncludeVisited] = useState(false);
   const [freeOnly, setFreeOnly] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
-  const [evaluation, setEvaluation] = useState<{ users: number; hits: number; hitRate: number } | null>(null);
+  const [evaluation, setEvaluation] = useState<
+    { label: string; hitRate: number; users: number; hits: number }[] | null
+  >(null);
 
-  const weights = RECOMMENDATION_STRATEGIES[strategy].weights;
+  // Genel model (bütün kullanıcılar) + bu kullanıcının "Bunu önerme" seçimleriyle ince ayar.
+  const personal = useMemo(() => {
+    if (!data || !user) return null;
+    return personalizeWeights(data.model, user.uid, data.learned.model, dismissedIds);
+  }, [data, user, dismissedIds]);
+  const learnedWeights = personal?.weights ?? RECOMMENDATION_STRATEGIES.karma.weights;
+
+  const weights = strategy === 'ogrenilmis' ? learnedWeights : RECOMMENDATION_STRATEGIES[strategy].weights;
   const recommendations = useMemo(() => {
     if (!data || !user) return [];
     return recommendLocations(data.model, user.uid, {
@@ -69,15 +88,31 @@ export default function RecommendationsScreen() {
       includeVisited,
       limit: data.locations.length,
     })
-      .filter((r) => !freeOnly || data.locationsById.get(r.id)?.isFree)
+      .filter((r) => !dismissedIds.has(r.id) && (!freeOnly || data.locationsById.get(r.id)?.isFree))
       .slice(0, LIST_SIZE);
-  }, [data, user, weights, includeVisited, freeOnly]);
+  }, [data, user, weights, includeVisited, freeOnly, dismissedIds]);
 
   const myVisits = user ? (data?.model.matrix.get(user.uid)?.size ?? 0) : 0;
 
+  /**
+   * Bütün stratejileri aynı testte karşılaştırır. Adil olsun diye öğrenilen ağırlıklar,
+   * test için saklanan son ziyaretler hiç görülmeden yeniden öğrenilir.
+   */
   function evaluate() {
     if (!data) return;
-    setEvaluation(evaluateHitRate(data.interactions, data.locations, { k: 5, weights }));
+    const fair = learnSignalWeights(data.interactions, data.locations, { excludeLatest: true }).weights;
+    const rows = [
+      { label: LEARNED_LABEL, weights: fair ?? RECOMMENDATION_STRATEGIES.karma.weights },
+      ...(Object.keys(RECOMMENDATION_STRATEGIES) as RecommendationStrategy[]).map((key) => ({
+        label: RECOMMENDATION_STRATEGIES[key].label,
+        weights: RECOMMENDATION_STRATEGIES[key].weights,
+      })),
+    ];
+    setEvaluation(
+      rows
+        .map((row) => ({ label: row.label, ...evaluateHitRate(data.interactions, data.locations, { k: 5, weights: row.weights }) }))
+        .sort((a, b) => b.hitRate - a.hitRate)
+    );
   }
 
   return (
@@ -98,21 +133,41 @@ export default function RecommendationsScreen() {
           </ThemedText>
 
           <View style={styles.chips}>
+            <Chip label={LEARNED_LABEL} selected={strategy === 'ogrenilmis'} onPress={() => setStrategy('ogrenilmis')} />
             {(Object.keys(RECOMMENDATION_STRATEGIES) as RecommendationStrategy[]).map((key) => (
               <Chip
                 key={key}
                 label={RECOMMENDATION_STRATEGIES[key].label}
                 selected={strategy === key}
-                onPress={() => {
-                  setStrategy(key);
-                  setEvaluation(null);
-                }}
+                onPress={() => setStrategy(key)}
               />
             ))}
           </View>
-          <ThemedText type="caption" themeColor="textSecondary">
-            {RECOMMENDATION_STRATEGIES[strategy].description}
-          </ThemedText>
+          {strategy === 'ogrenilmis' ? (
+            <Card style={styles.learned}>
+              <ThemedText type="smallBold">Modelin öğrendiği ağırlıklar</ThemedText>
+              <ThemedText type="caption" themeColor="textSecondary">
+                Lojistik regresyon, gezginlerin gerçekten gittiği yerleri (pozitif) gitmedikleriyle
+                (negatif) karşılaştırarak hangi sinyalin önemli olduğunu öğrendi
+                {data ? ` (${data.learned.model.examples} örnek, kayıp ${data.learned.model.loss.toFixed(2)})` : ''}.
+                {personal && personal.model.examples > 0
+                  ? ` "Bunu önerme" seçimlerinle sana göre ince ayar yapıldı.`
+                  : ''}
+              </ThemedText>
+              {(Object.keys(SIGNAL_LABELS) as (keyof SignalWeights)[]).map((key) => (
+                <SignalBar key={key} label={SIGNAL_LABELS[key]} value={learnedWeights[key]} weight={1} />
+              ))}
+              {!data?.learned.weights ? (
+                <ThemedText type="caption" themeColor="textSecondary">
+                  Öğrenmek için yeterli veri yok; şimdilik Karma ağırlıkları kullanılıyor.
+                </ThemedText>
+              ) : null}
+            </Card>
+          ) : (
+            <ThemedText type="caption" themeColor="textSecondary">
+              {RECOMMENDATION_STRATEGIES[strategy].description}
+            </ThemedText>
+          )}
           <View style={styles.chips}>
             <Chip label="Gittiğim yerler de" selected={includeVisited} onPress={() => setIncludeVisited((v) => !v)} />
             <Chip label="Yalnızca ücretsiz" selected={freeOnly} onPress={() => setFreeOnly((v) => !v)} />
@@ -146,6 +201,14 @@ export default function RecommendationsScreen() {
                           %{Math.round(rec.score * 100)}
                         </ThemedText>
                       </View>
+                      <Pressable
+                        onPress={() => dismiss(rec.id)}
+                        hitSlop={10}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${location.name}: bunu önerme`}
+                      >
+                        <Ionicons name="close" size={18} color={theme.textSecondary} />
+                      </Pressable>
                     </View>
                     {rec.reasons.map((reason) => (
                       <ThemedText key={reason} type="small" themeColor="textSecondary">
@@ -162,6 +225,18 @@ export default function RecommendationsScreen() {
               </FadeInItem>
             );
           })}
+
+          {dismissedIds.size > 0 ? (
+            <Pressable onPress={clear} hitSlop={8} accessibilityRole="button" style={styles.centeredSelf}>
+              <ThemedText type="small" themeColor="textSecondary">
+                {dismissedIds.size} gizlenen mekanı geri getir
+              </ThemedText>
+            </Pressable>
+          ) : (
+            <ThemedText type="caption" themeColor="textSecondary" style={styles.centered}>
+              İlgilenmediğin önerileri ✕ ile gizle; model bundan da öğrenir.
+            </ThemedText>
+          )}
 
           {data && recommendations.length === 0 ? (
             <ThemedText themeColor="textSecondary" style={styles.centered}>
@@ -181,14 +256,25 @@ export default function RecommendationsScreen() {
                 Eski ziyaretler 60 günlük yarı ömürle önemini yitirir. Seçtiğin strateji sinyallerin
                 ağırlıklarını değiştirir.
               </ThemedText>
-              <Button title="Modeli Değerlendir (isabet@5)" variant="outline" size="small" onPress={evaluate} />
+              <ThemedText type="small" themeColor="textSecondary">
+                4. Öğrenilmiş strateji: bu dört sinyalin ağırlıkları elle değil, lojistik regresyonla
+                veriden öğrenilir.
+              </ThemedText>
+              <Button title="Stratejileri Karşılaştır (isabet@5)" variant="outline" size="small" onPress={evaluate} />
               {evaluation ? (
-                <ThemedText type="small">
-                  {evaluation.users === 0
-                    ? 'Değerlendirme için en az iki farklı mekana gitmiş kullanıcı yok.'
-                    : `Birini dışarıda bırak testi: ${evaluation.users} kullanıcının son gittiği mekan saklandı; ` +
-                      `${evaluation.hits} tanesi ilk 5 öneride çıktı (isabet oranı %${Math.round(evaluation.hitRate * 100)}).`}
-                </ThemedText>
+                evaluation[0]!.users === 0 ? (
+                  <ThemedText type="small">Değerlendirme için en az iki farklı mekana gitmiş kullanıcı yok.</ThemedText>
+                ) : (
+                  <View style={styles.evaluation}>
+                    <ThemedText type="caption" themeColor="textSecondary">
+                      Birini dışarıda bırak testi: {evaluation[0]!.users} kullanıcının son gittiği mekan saklandı;
+                      ilk 5 öneride çıkma oranı:
+                    </ThemedText>
+                    {evaluation.map((row) => (
+                      <SignalBar key={row.label} label={row.label} value={row.hitRate} weight={1} />
+                    ))}
+                  </View>
+                )
               ) : null}
               <Pressable onPress={reload} hitSlop={8} accessibilityRole="button">
                 <ThemedText type="smallBold" style={{ color: theme.primary }}>
@@ -225,4 +311,7 @@ const styles = StyleSheet.create({
   explain: { gap: Spacing.two, marginTop: Spacing.two },
   pressed: { opacity: 0.8 },
   centered: { textAlign: 'center' },
+  centeredSelf: { alignSelf: 'center' },
+  learned: { gap: Spacing.one },
+  evaluation: { gap: Spacing.one },
 });

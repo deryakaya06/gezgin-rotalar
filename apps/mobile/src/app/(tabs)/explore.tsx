@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { recommendLocations, type Location, type WithId } from '@repo/shared';
+import { personalizeWeights, recommendLocations, type Location, type WithId } from '@repo/shared';
 
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -16,6 +16,7 @@ import { FadeInItem, PressableScale } from '@/components/ui/motion';
 import { TextField } from '@/components/ui/text-field';
 import { ContentColumn, OnPhoto, Radius, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth';
+import { useDismissedPlaces } from '@/hooks/use-dismissed-places';
 import { useRecommender } from '@/hooks/use-recommender';
 import { useTheme } from '@/hooks/use-theme';
 import { photoThumbnail } from '@/services/photos';
@@ -38,15 +39,24 @@ export default function ExploreScreen() {
   const [loading, setLoading] = useState(true);
   const { user } = useAuth();
   const { data: recommender } = useRecommender();
+  const { dismissedIds } = useDismissedPlaces();
 
-  // Cihazda eğitilen modelin ilk önerileri (karma strateji).
+  // Cihazda eğitilen modelin ilk önerileri; ağırlıklar veriden öğrenilir ve "Bunu önerme"
+  // seçimleriyle kişiselleşir. Gizlenen mekanlar gösterilmez.
   const picks = useMemo(() => {
     if (!recommender || !user) return [];
-    return recommendLocations(recommender.model, user.uid, { limit: 6 }).flatMap((rec) => {
-      const location = recommender.locationsById.get(rec.id);
-      return location ? [{ ...rec, location }] : [];
-    });
-  }, [recommender, user]);
+    const { weights } = personalizeWeights(recommender.model, user.uid, recommender.learned.model, dismissedIds);
+    return recommendLocations(recommender.model, user.uid, {
+      weights: weights ?? undefined,
+      limit: 6 + dismissedIds.size,
+    })
+      .filter((rec) => !dismissedIds.has(rec.id))
+      .slice(0, 6)
+      .flatMap((rec) => {
+        const location = recommender.locationsById.get(rec.id);
+        return location ? [{ ...rec, location }] : [];
+      });
+  }, [recommender, user, dismissedIds]);
 
   useEffect(() => {
     fetchLocations()
