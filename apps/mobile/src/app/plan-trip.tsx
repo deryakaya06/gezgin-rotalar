@@ -6,6 +6,11 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   MAX_TRIP_INVITES,
   MAX_TRIP_STOPS,
+  distanceMatrix,
+  optimizeRoute,
+  pathLength,
+  walkingMinutes,
+  WALKING_DETOUR,
   type Location,
   type UserProfile,
   type WithId,
@@ -48,6 +53,8 @@ export default function PlanTripScreen() {
   const [invitedIds, setInvitedIds] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [keepFirst, setKeepFirst] = useState(false);
+  const [optimizeNote, setOptimizeNote] = useState('');
 
   useEffect(() => {
     fetchLocations()
@@ -70,6 +77,49 @@ export default function PlanTripScreen() {
         : prev.length < MAX_TRIP_INVITES
           ? [...prev, id]
           : prev
+    );
+  }
+
+  // Koordinatı olan duraklar rotaya girer; olmayanlar sırada kalır ama mesafeye katılmaz.
+  const routed = selected.filter((l) => l.coordinates);
+  const routeKm = useMemo(() => {
+    const points = selected.flatMap((l) => (l.coordinates ? [l.coordinates] : []));
+    return pathLength([...points.keys()], distanceMatrix(points));
+  }, [selected]);
+
+  function changeStops(update: (prev: WithId<Location>[]) => WithId<Location>[]) {
+    setOptimizeNote('');
+    setSelected(update);
+  }
+
+  function move(index: number, delta: number) {
+    changeStops((prev) => {
+      const next = [...prev];
+      const target = index + delta;
+      if (target < 0 || target >= next.length) return prev;
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
+  }
+
+  function optimize() {
+    const withCoordinates = selected.filter((l) => l.coordinates);
+    const without = selected.filter((l) => !l.coordinates);
+    const result = optimizeRoute(
+      withCoordinates.map((l) => l.coordinates!),
+      { keepFirst: keepFirst && !!selected[0]?.coordinates }
+    );
+    setSelected([...result.order.map((i) => withCoordinates[i]), ...without]);
+    const saved = result.originalKm - result.optimizedKm;
+    const km = (value: number) => value.toLocaleString('tr-TR', { maximumFractionDigits: 1 });
+    setOptimizeNote(
+      saved < 0.05
+        ? 'Rota zaten en kısa sırada.'
+        : `${km(result.originalKm)} km → ${km(result.optimizedKm)} km (%${Math.round((saved / result.originalKm) * 100)} kısa). ` +
+          (result.method === 'kesin'
+            ? `Held-Karp ile bulunan en kısa sıra; sezgisel yöntem (en yakın komşu + 2-opt) ${km(result.heuristicKm)} km bulurdu.`
+            : 'En yakın komşu + 2-opt ile bulundu.') +
+          (without.length ? ` Konumu olmayan ${without.length} durak sona alındı.` : '')
     );
   }
 
@@ -138,16 +188,59 @@ export default function PlanTripScreen() {
                 {index + 1}
               </ThemedText>
               <ThemedText style={styles.rowText}>{location.name}</ThemedText>
+              {index > 0 ? (
+                <Pressable
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${location.name} durağını yukarı taşı`}
+                  onPress={() => move(index, -1)}
+                >
+                  <Ionicons name="chevron-up" size={20} color={theme.textSecondary} />
+                </Pressable>
+              ) : null}
+              {index < selected.length - 1 ? (
+                <Pressable
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${location.name} durağını aşağı taşı`}
+                  onPress={() => move(index, 1)}
+                >
+                  <Ionicons name="chevron-down" size={20} color={theme.textSecondary} />
+                </Pressable>
+              ) : null}
               <Pressable
                 hitSlop={10}
                 accessibilityRole="button"
                 accessibilityLabel={`${location.name} durağını çıkar`}
-                onPress={() => setSelected((prev) => prev.filter((l) => l.id !== location.id))}
+                onPress={() => changeStops((prev) => prev.filter((l) => l.id !== location.id))}
               >
                 <Ionicons name="close" size={20} color={theme.textSecondary} />
               </Pressable>
             </Card>
           ))}
+
+          {routed.length >= 2 ? (
+            <Card style={styles.routeCard}>
+              <View style={styles.routeHead}>
+                <Ionicons name="walk-outline" size={20} color={theme.primary} />
+                <ThemedText type="smallBold" style={styles.rowText}>
+                  ≈ {(routeKm * WALKING_DETOUR).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} km yürüyüş · ~
+                  {walkingMinutes(routeKm)} dk
+                </ThemedText>
+              </View>
+              {routed.length >= 3 ? (
+                <>
+                  <View style={styles.routeActions}>
+                    <Button title="Rotayı Optimize Et" variant="outline" size="small" onPress={optimize} />
+                    <Chip label="İlk durak sabit" selected={keepFirst} onPress={() => setKeepFirst((v) => !v)} />
+                  </View>
+                  {optimizeNote ? (
+                    <ThemedText type="caption" themeColor="textSecondary">{optimizeNote}</ThemedText>
+                  ) : null}
+                </>
+              ) : null}
+            </Card>
+          ) : null}
 
           {selected.length < MAX_TRIP_STOPS ? (
             <>
@@ -162,7 +255,7 @@ export default function PlanTripScreen() {
                   key={location.id}
                   accessibilityRole="button"
                   accessibilityLabel={`${location.name} durağını ekle`}
-                  onPress={() => setSelected((prev) => [...prev, location])}
+                  onPress={() => changeStops((prev) => [...prev, location])}
                   style={({ pressed }) => [
                     styles.result,
                     { borderColor: theme.border },
@@ -246,4 +339,7 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.7 },
   note: { minHeight: 80, textAlignVertical: 'top' },
   chips: { gap: Spacing.two },
+  routeCard: { gap: Spacing.two },
+  routeHead: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  routeActions: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: Spacing.two },
 });
