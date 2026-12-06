@@ -13,12 +13,29 @@ import {
   type Announcement,
   type AppNotification,
   type FirestoreTimestamp,
+  type NotificationType,
   type WithId,
 } from '@repo/shared';
 
 import { db } from '@/firebase';
 
 const NOTIFICATION_LIMIT = 50;
+
+/** users/{uid}/notifications/{id}; id tekrarı önler (bkz. AppNotification). */
+export function notificationRef(uid: string, id: string) {
+  return doc(db, COLLECTIONS.users, uid, 'notifications', id);
+}
+
+/** firestore.rules validNotification() ile birebir aynı alanlar. */
+export function notificationData(
+  actorId: string,
+  actorName: string,
+  type: NotificationType,
+  targetId: string,
+  targetName: string
+) {
+  return { type, actorId, actorName, targetId, targetName, read: false, createdAt: serverTimestamp() };
+}
 const ANNOUNCEMENT_LIMIT = 20;
 
 export function subscribeNotifications(

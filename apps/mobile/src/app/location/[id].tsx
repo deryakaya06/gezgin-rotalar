@@ -10,10 +10,12 @@ import Animated, {
   useSharedValue,
 } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useLocalSearchParams } from 'expo-router';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   DUPLICATE_CHECKIN_WINDOW_HOURS,
   MAX_CHECKIN_TAGS,
+  MAX_PLACE_INVITES,
   POINTS_PER_CHECKIN,
   type Location,
   type UserProfile,
@@ -32,9 +34,11 @@ import { Tag } from '@/components/ui/tag';
 import { TextField } from '@/components/ui/text-field';
 import { ContentColumn, OnPhoto, Radius, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth';
+import { useRecommender } from '@/hooks/use-recommender';
 import { useScrollToInput } from '@/hooks/use-scroll-to-input';
 import { useTheme } from '@/hooks/use-theme';
 import { createCheckIn } from '@/services/checkins';
+import { inviteToPlace } from '@/services/invites';
 import { directionsUrl, fetchLocation } from '@/services/locations';
 import { fetchFollowList } from '@/services/users';
 import {
@@ -49,6 +53,8 @@ export default function LocationDetailScreen() {
   const { user, profile } = useAuth();
   const theme = useTheme();
   const { scrollRef, inputProps } = useScrollToInput();
+  const router = useRouter();
+  const { data: recommender } = useRecommender();
 
   const insets = useSafeAreaInsets();
   const scrollY = useSharedValue(0);
@@ -74,6 +80,10 @@ export default function LocationDetailScreen() {
   const [saving, setSaving] = useState<false | 'uploading' | 'saving'>(false);
   const [following, setFollowing] = useState<WithId<UserProfile>[]>([]);
   const [taggedIds, setTaggedIds] = useState<string[]>([]);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [inviteIds, setInviteIds] = useState<string[]>([]);
+  const [inviting, setInviting] = useState(false);
+  const [inviteMessage, setInviteMessage] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -108,6 +118,40 @@ export default function LocationDetailScreen() {
           ? [...prev, personId]
           : prev
     );
+  }
+
+  function toggleInvite(personId: string) {
+    setInviteMessage('');
+    setInviteIds((prev) =>
+      prev.includes(personId)
+        ? prev.filter((value) => value !== personId)
+        : prev.length < MAX_PLACE_INVITES
+          ? [...prev, personId]
+          : prev
+    );
+  }
+
+  async function sendInvites() {
+    if (!user || !profile || !location || inviteIds.length === 0) return;
+    setInviting(true);
+    try {
+      const { sent, failed } = await inviteToPlace(
+        user.uid,
+        profile.displayName,
+        { id: location.id, name: location.name },
+        inviteIds
+      );
+      setInviteMessage(
+        failed === 0
+          ? `${sent} kişiye "Buraya gidelim" daveti gönderildi.`
+          : `${sent} kişiye gönderildi. ${failed} kişiye bugün bu mekan için zaten davet göndermiştin.`
+      );
+      setInviteIds([]);
+    } catch (error: any) {
+      setInviteMessage('Davet gönderilemedi: ' + error.message);
+    } finally {
+      setInviting(false);
+    }
   }
 
   async function handleCheckIn() {
@@ -166,6 +210,15 @@ export default function LocationDetailScreen() {
   }
 
   const coordinates = location.coordinates;
+
+  // Mekan-mekan benzerliği (öneri modelinin işbirlikçi filtreleme matrisi): aynı kişilerin gittiği yerler.
+  const alsoVisited = [...(recommender?.model.similarities.get(location.id) ?? new Map<string, number>())]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 4)
+    .flatMap(([otherId, similarity]) => {
+      const other = recommender?.locationsById.get(otherId);
+      return other ? [{ location: other, similarity }] : [];
+    });
 
   const hasCover = !!location.coverPhotoUrl;
 
@@ -264,6 +317,70 @@ export default function LocationDetailScreen() {
               </>
             ) : null}
 
+            {alsoVisited.length > 0 ? (
+              <View style={styles.alsoVisited}>
+                <ThemedText type="defaultSemiBold">Buraya gidenler şuralara da gitti</ThemedText>
+                {alsoVisited.map(({ location: other, similarity }) => (
+                  <Pressable
+                    key={other.id}
+                    accessibilityRole="button"
+                    onPress={() => router.push({ pathname: '/location/[id]', params: { id: other.id } })}
+                    style={({ pressed }) => [styles.alsoRow, { borderColor: theme.border }, pressed && { opacity: 0.7 }]}
+                  >
+                    <View style={styles.inviteTitle}>
+                      <ThemedText type="small">{other.name}</ThemedText>
+                      <ThemedText type="caption" themeColor="textSecondary">
+                        {[other.category, other.district].filter(Boolean).join(' · ')}
+                      </ThemedText>
+                    </View>
+                    <Tag label={`%${Math.round(similarity * 100)} benzer`} />
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
+
+            {following.length > 0 ? (
+              <Card style={styles.inviteCard}>
+                <Pressable
+                  style={styles.inviteHead}
+                  onPress={() => setInviteOpen((open) => !open)}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: inviteOpen }}
+                >
+                  <Ionicons name="paper-plane-outline" size={20} color={theme.primary} />
+                  <View style={styles.inviteTitle}>
+                    <ThemedText type="defaultSemiBold">Arkadaşını davet et</ThemedText>
+                    <ThemedText type="caption" themeColor="textSecondary">
+                      Takip ettiklerine &quot;Buraya gidelim&quot; bildirimi gönder
+                    </ThemedText>
+                  </View>
+                  <Ionicons name={inviteOpen ? 'chevron-up' : 'chevron-down'} size={18} color={theme.textSecondary} />
+                </Pressable>
+                {inviteOpen ? (
+                  <>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tagChips}>
+                      {following.map((person) => (
+                        <Chip
+                          key={person.id}
+                          label={person.displayName}
+                          selected={inviteIds.includes(person.id)}
+                          onPress={() => toggleInvite(person.id)}
+                        />
+                      ))}
+                    </ScrollView>
+                    <Button
+                      title={inviting ? 'Gönderiliyor...' : `Davet Gönder (${inviteIds.length}/${MAX_PLACE_INVITES})`}
+                      variant="outline"
+                      size="small"
+                      disabled={inviting || inviteIds.length === 0}
+                      onPress={sendInvites}
+                    />
+                  </>
+                ) : null}
+                {inviteMessage ? <ThemedText type="small">{inviteMessage}</ThemedText> : null}
+              </Card>
+            ) : null}
+
             <View style={styles.checkIn}>
               {isPhotoUploadConfigured ? (
                 <>
@@ -349,6 +466,17 @@ const styles = StyleSheet.create({
   titleBlock: { gap: Spacing.one },
   tagRow: { flexDirection: 'row', gap: Spacing.two, marginTop: Spacing.one },
   sponsorCard: { gap: Spacing.one },
+  inviteCard: { gap: Spacing.three },
+  inviteHead: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
+  inviteTitle: { flex: 1 },
+  alsoVisited: { gap: Spacing.one },
+  alsoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.three,
+    paddingVertical: Spacing.two,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
   map: { height: 180 },
   checkIn: { gap: Spacing.two, marginTop: Spacing.three },
   tagChips: { gap: Spacing.two },

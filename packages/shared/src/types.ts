@@ -81,11 +81,29 @@ export type CheckIn = {
   likeCount?: number;
   /** Check-in'de etiketlenen, paylaşanın takip ettiği kişiler. */
   taggedUserIds?: string[];
+  /** Yorum sayısı; check_ins/{id}/comments alt koleksiyonuyla aynı batch'te güncellenir. */
+  commentCount?: number;
+  /** Son eklenen/silinen yorumun id'si; kuralların sayacı doğrulaması için. */
+  lastCommentId?: string;
   createdAt: FirestoreTimestamp | null;
 };
 
-/** planned_trips/{id} — yalnızca sahibi görür. date "2026-11-23" biçiminde. */
+/** check_ins/{checkInId}/comments/{id} — herkes okur; yazan, paylaşımın sahibi veya admin siler. */
+export type Comment = {
+  userId: string;
+  /** Yazanın görünen adı (yazıldığı andaki); firestore.rules profille aynı olmasını ister. */
+  userName: string;
+  text: string;
+  createdAt: FirestoreTimestamp | null;
+};
+
+/**
+ * planned_trips/{id} — sahibi, davet edilenler ve katılanlar görür. date "2026-11-23" biçiminde.
+ * Davet akışı: sahibi plan oluştururken takip ettiklerini invitedIds'e yazar; davetli kabul
+ * edince kendini invitedIds'den memberIds'e taşır, reddedince yalnızca invitedIds'den çıkar.
+ */
 export type PlannedTrip = {
+  /** Planın sahibi. */
   userId: string;
   title: string;
   date: string;
@@ -93,6 +111,10 @@ export type PlannedTrip = {
   locationIds: string[];
   locationNames: string[];
   note: string;
+  /** Yanıt bekleyen davetliler (eski planlarda yok). */
+  invitedIds?: string[];
+  /** Daveti kabul edenler (sahibi dahil değil). */
+  memberIds?: string[];
   createdAt: FirestoreTimestamp | null;
 };
 
@@ -122,19 +144,32 @@ export type SuggestedLocation = {
   createdAt: FirestoreTimestamp | null;
 };
 
-export type NotificationType = 'follow' | 'tag' | 'suggestion_approved' | 'suggestion_rejected';
+export type NotificationType =
+  | 'follow'
+  | 'tag'
+  | 'suggestion_approved'
+  | 'suggestion_rejected'
+  | 'trip_invite'
+  | 'trip_joined'
+  | 'place_invite'
+  | 'comment';
 
 /**
  * users/{uid}/notifications/{id} — yalnızca sahibi okur. id tekrarı önler:
- * follow_{actorId}, tag_{checkInId}, suggestion_{suggestionId}.
+ * follow_{actorId}, tag_{checkInId}, suggestion_{suggestionId}, trip_{tripId},
+ * tripjoin_{tripId}_{actorId}, place_{locationId}_{actorId}_{yyyymmdd (UTC)},
+ * comment_{commentId}.
  */
 export type AppNotification = {
   type: NotificationType;
   actorId: string;
   actorName: string;
-  /** tag: check-in id, suggestion_*: öneri id, follow: boş. */
+  /**
+   * tag/comment: check-in id, suggestion_*: öneri id, trip_*: plan id,
+   * place_invite: mekan id, follow: boş.
+   */
   targetId: string;
-  /** tag: mekan adı, suggestion_*: önerilen mekanın adı, follow: boş. */
+  /** tag/comment/place_invite: mekan adı, suggestion_*: önerilen mekan, trip_*: plan adı, follow: boş. */
   targetName: string;
   read: boolean;
   createdAt: FirestoreTimestamp | null;

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, useColorScheme, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { collection, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 import {
   COLLECTIONS,
@@ -28,8 +28,14 @@ import { useRouteAnimation } from '@/hooks/use-route-animation';
 import { useTheme } from '@/hooks/use-theme';
 import { fetchDayCheckIns } from '@/services/checkins';
 import { fetchLocations } from '@/services/locations';
-import { deletePlannedTrip, subscribePlannedTrips } from '@/services/trips';
-import { fetchFollowList } from '@/services/users';
+import {
+  deletePlannedTrip,
+  leaveTrip,
+  respondToTripInvite,
+  subscribePlannedTrips,
+  type TripLists,
+} from '@/services/trips';
+import { fetchFollowList, fetchUsers } from '@/services/users';
 import { confirmAction } from '@/utils/confirm';
 import { dayKey, groupCheckInsByDay, routeStops, type MapRoute } from '@/utils/route';
 
@@ -72,14 +78,17 @@ function DayRoute({ routes }: { routes: MapRoute[] }) {
 }
 
 export default function CalendarScreen() {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const theme = useTheme();
   const scheme = useColorScheme();
   const router = useRouter();
+  const params = useLocalSearchParams<{ date?: string }>();
   const uid = user?.uid;
   const palette = RouteColors[scheme === 'dark' ? 'dark' : 'light'];
   const [checkIns, setCheckIns] = useState<WithId<CheckIn>[]>([]);
-  const [trips, setTrips] = useState<WithId<PlannedTrip>[]>([]);
+  const [tripLists, setTripLists] = useState<TripLists>({ own: [], joined: [], invites: [] });
+  const [names, setNames] = useState<Record<string, string>>({});
+  const [responding, setResponding] = useState<string | null>(null);
   const [coordinatesById, setCoordinatesById] = useState<ReadonlyMap<string, Coordinates>>(new Map());
   const [following, setFollowing] = useState<WithId<UserProfile>[]>([]);
   const [companionIds, setCompanionIds] = useState<string[]>([]);
@@ -87,7 +96,9 @@ export default function CalendarScreen() {
     key: string;
     byId: Record<string, WithId<CheckIn>[]>;
   } | null>(null);
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(
+    params.date && /^\d{4}-\d{2}-\d{2}$/.test(params.date) ? params.date : null
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -112,8 +123,33 @@ export default function CalendarScreen() {
 
   useEffect(() => {
     if (!uid) return;
-    return subscribePlannedTrips(uid, setTrips, (e) => setError('Planlar yüklenemedi: ' + e.message));
+    return subscribePlannedTrips(uid, setTripLists, (e) => setError('Planlar yüklenemedi: ' + e.message));
   }, [uid]);
+
+  // Kendi planları ve katıldıkları birlikte takvime işlenir.
+  const trips = useMemo(() => [...tripLists.own, ...tripLists.joined], [tripLists]);
+
+  // Plan sahipleri, katılanlar ve davetlilerin adları.
+  const peopleKey = useMemo(
+    () =>
+      [
+        ...new Set(
+          [...trips, ...tripLists.invites].flatMap((t) => [t.userId, ...(t.memberIds ?? []), ...(t.invitedIds ?? [])])
+        ),
+      ]
+        .filter((id) => id !== uid)
+        .sort()
+        .join(','),
+    [trips, tripLists.invites, uid]
+  );
+  useEffect(() => {
+    if (!peopleKey) return;
+    fetchUsers(peopleKey.split(','))
+      .then((users) => setNames(Object.fromEntries(users.map((u) => [u.id, u.displayName]))))
+      .catch((e: Error) => console.log('Katılımcı adları alınamadı:', e.message));
+  }, [peopleKey]);
+
+  const nameOf = (id: string) => (id === uid ? 'Sen' : (names[id] ?? 'Gezgin'));
 
   useEffect(() => {
     if (!uid) return;
@@ -216,6 +252,26 @@ export default function CalendarScreen() {
     );
   }
 
+  async function respond(trip: WithId<PlannedTrip>, accept: boolean) {
+    if (!uid || !profile) return;
+    setResponding(trip.id);
+    try {
+      await respondToTripInvite(uid, profile.displayName, trip, accept);
+      if (accept) setPicked(trip.date);
+    } catch (e) {
+      setError('Davet yanıtlanamadı: ' + (e as Error).message);
+    } finally {
+      setResponding(null);
+    }
+  }
+
+  async function leave(trip: WithId<PlannedTrip>) {
+    if (!uid) return;
+    const ok = await confirmAction('Plandan ayrıl?', `"${trip.title}" planından ayrılacaksın.`, 'Ayrıl');
+    if (!ok) return;
+    leaveTrip(uid, trip.id).catch((e: Error) => setError('Plandan ayrılınamadı: ' + e.message));
+  }
+
   async function removeTrip(trip: WithId<PlannedTrip>) {
     const ok = await confirmAction('Plan silinsin mi?', `"${trip.title}" planı silinecek.`, 'Sil');
     if (!ok) return;
@@ -248,6 +304,42 @@ export default function CalendarScreen() {
             </View>
           </Card>
 
+          {tripLists.invites.length > 0 ? (
+            <View style={styles.invites}>
+              <ThemedText type="heading">Gezi Davetlerin ({tripLists.invites.length})</ThemedText>
+              {tripLists.invites.map((trip) => (
+                <Card key={trip.id} style={[styles.trip, { borderColor: theme.highlight }, styles.inviteCard]}>
+                  <View style={styles.tripHead}>
+                    <Ionicons name="mail-open-outline" size={18} color={theme.highlight} />
+                    <ThemedText type="defaultSemiBold" style={styles.stopText}>{trip.title}</ThemedText>
+                  </View>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {nameOf(trip.userId)} seni davet etti · {formatDay(trip.date)}
+                  </ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {trip.locationNames.map((name, index) => `${index + 1}. ${name}`).join('  ·  ')}
+                  </ThemedText>
+                  {trip.note ? <ThemedText type="small">{trip.note}</ThemedText> : null}
+                  <View style={styles.inviteActions}>
+                    <Button
+                      title="Katıl"
+                      size="small"
+                      disabled={responding === trip.id}
+                      onPress={() => respond(trip, true)}
+                    />
+                    <Button
+                      title="Reddet"
+                      size="small"
+                      variant="outline"
+                      disabled={responding === trip.id}
+                      onPress={() => respond(trip, false)}
+                    />
+                  </View>
+                </Card>
+              ))}
+            </View>
+          ) : null}
+
           <Button
             title="Gezi Planla"
             onPress={() => router.push({ pathname: '/plan-trip', params: { date: selected } })}
@@ -257,26 +349,48 @@ export default function CalendarScreen() {
 
           {error ? <ThemedText style={{ color: theme.danger }}>{error}</ThemedText> : null}
 
-          {dayTrips.map((trip) => (
-            <Card key={trip.id} style={styles.trip}>
-              <View style={styles.tripHead}>
-                <Ionicons name="calendar-outline" size={18} color={theme.primary} />
-                <ThemedText type="defaultSemiBold" style={styles.stopText}>{trip.title}</ThemedText>
-                <Pressable
-                  hitSlop={10}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${trip.title} planını sil`}
-                  onPress={() => removeTrip(trip)}
-                >
-                  <Ionicons name="trash-outline" size={18} color={theme.textSecondary} />
-                </Pressable>
-              </View>
-              <ThemedText type="small" themeColor="textSecondary">
-                {trip.locationNames.map((name, index) => `${index + 1}. ${name}`).join('  ·  ')}
-              </ThemedText>
-              {trip.note ? <ThemedText type="small">{trip.note}</ThemedText> : null}
-            </Card>
-          ))}
+          {dayTrips.map((trip) => {
+            const mine = trip.userId === uid;
+            const members = trip.memberIds ?? [];
+            const pending = trip.invitedIds ?? [];
+            return (
+              <Card key={trip.id} style={styles.trip}>
+                <View style={styles.tripHead}>
+                  <Ionicons name={members.length > 0 ? 'people-outline' : 'calendar-outline'} size={18} color={theme.primary} />
+                  <ThemedText type="defaultSemiBold" style={styles.stopText}>{trip.title}</ThemedText>
+                  <Pressable
+                    hitSlop={10}
+                    accessibilityRole="button"
+                    accessibilityLabel={mine ? `${trip.title} planını sil` : `${trip.title} planından ayrıl`}
+                    onPress={() => (mine ? removeTrip(trip) : leave(trip))}
+                  >
+                    <Ionicons name={mine ? 'trash-outline' : 'exit-outline'} size={18} color={theme.textSecondary} />
+                  </Pressable>
+                </View>
+                {!mine ? (
+                  <ThemedText type="caption" themeColor="textSecondary">Planlayan: {nameOf(trip.userId)}</ThemedText>
+                ) : null}
+                <ThemedText type="small" themeColor="textSecondary">
+                  {trip.locationNames.map((name, index) => `${index + 1}. ${name}`).join('  ·  ')}
+                </ThemedText>
+                {trip.note ? <ThemedText type="small">{trip.note}</ThemedText> : null}
+                {members.length > 0 || pending.length > 0 ? (
+                  <View style={styles.people}>
+                    {[...(mine ? [] : [trip.userId]), ...members].map((id) => (
+                      <View key={id} style={[styles.person, { backgroundColor: theme.primarySoft }]}>
+                        <ThemedText type="caption" style={{ color: theme.primary }}>✓ {nameOf(id)}</ThemedText>
+                      </View>
+                    ))}
+                    {pending.map((id) => (
+                      <View key={id} style={[styles.person, { backgroundColor: theme.backgroundElement }]}>
+                        <ThemedText type="caption" themeColor="textSecondary">… {nameOf(id)}</ThemedText>
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+              </Card>
+            );
+          })}
 
           {following.length > 0 ? (
             <View style={styles.companions}>
@@ -344,6 +458,11 @@ const styles = StyleSheet.create({
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one },
   legendDot: { width: 10, height: 10, borderRadius: 5 },
   trip: { gap: Spacing.one },
+  invites: { gap: Spacing.two },
+  inviteCard: { borderWidth: 1 },
+  inviteActions: { flexDirection: 'row', gap: Spacing.two, marginTop: Spacing.two },
+  people: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.one, marginTop: Spacing.one },
+  person: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999 },
   tripHead: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   companions: { gap: Spacing.two },
   chips: { gap: Spacing.two },

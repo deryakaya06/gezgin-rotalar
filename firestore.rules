@@ -91,6 +91,87 @@ service cloud.firestore {
         && after.status == (data.type == 'suggestion_approved' ? 'approved' : 'rejected');
     }
 
+    // Plan oluşturulurken (aynı batch'te) davet edilen kişiye gider; sonradan davet eklenemez.
+    function isTripInviteNotification(uid, notificationId) {
+      let data = request.resource.data;
+      let trip = getAfter(tripPath(data.targetId)).data;
+      return data.type == 'trip_invite'
+        && notificationId == 'trip_' + data.targetId
+        && !exists(tripPath(data.targetId))
+        && trip.userId == request.auth.uid
+        && trip.title == data.targetName
+        && uid in trip.get('invitedIds', []);
+    }
+
+    // Davetli, aynı batch'te daveti kabul edip katılanlara geçerken plan sahibine haber verir.
+    function isTripJoinedNotification(uid, notificationId) {
+      let data = request.resource.data;
+      let before = get(tripPath(data.targetId)).data;
+      let after = getAfter(tripPath(data.targetId)).data;
+      return data.type == 'trip_joined'
+        && notificationId == 'tripjoin_' + data.targetId + '_' + request.auth.uid
+        && before.userId == uid
+        && after.title == data.targetName
+        && request.auth.uid in before.get('invitedIds', [])
+        && request.auth.uid in after.get('memberIds', []);
+    }
+
+    // "Buraya gidelim" daveti: takip edilen kişiye, mekan başına günde bir kez (UTC günü id'de).
+    function isPlaceInviteNotification(uid, notificationId) {
+      let data = request.resource.data;
+      return data.type == 'place_invite'
+        && notificationId == 'place_' + data.targetId + '_' + request.auth.uid + '_' + utcDayKey()
+        && uid != request.auth.uid
+        && get(locationPath(data.targetId)).data.name == data.targetName
+        && exists(followingPath(request.auth.uid, uid));
+    }
+
+    // Aynı batch'te eklenen yorum, paylaşımın sahibine bildirilir (kendi paylaşımına yorum hariç).
+    function isCommentNotification(uid, notificationId) {
+      let data = request.resource.data;
+      let commentId = notificationId.split('_')[1];
+      let checkIn = get(checkInPath(data.targetId)).data;
+      return data.type == 'comment'
+        && notificationId.matches('comment_[A-Za-z0-9]+')
+        && uid != request.auth.uid
+        && checkIn.userId == uid
+        && checkIn.locationName == data.targetName
+        && !exists(commentPath(data.targetId, commentId))
+        && getAfter(commentPath(data.targetId, commentId)).data.userId == request.auth.uid;
+    }
+
+    // request.time'ın UTC günü, ör. "20261206".
+    function utcDayKey() {
+      return string(request.time.year() * 10000 + request.time.month() * 100 + request.time.day());
+    }
+
+    function tripPath(id) {
+      return /databases/$(database)/documents/planned_trips/$(id);
+    }
+
+    function commentPath(checkInId, commentId) {
+      return /databases/$(database)/documents/check_ins/$(checkInId)/comments/$(commentId);
+    }
+
+    // Davet listesinin i. elemanı (varsa) sahibi dışında biri olmalı ve sahibi onu takip etmeli.
+    // Kurallarda döngü olmadığı için MAX_TRIP_INVITES (5) kadar sıra tek tek denetlenir.
+    function canInvite(owner, list, i) {
+      return list.size() <= i
+        || (list[i] is string && list[i] != owner && exists(followingPath(owner, list[i])));
+    }
+
+    // packages/shared/src/constants.ts MAX_TRIP_INVITES ile aynı olmalı.
+    function validInvites(owner, list) {
+      return list is list
+        && list.size() <= 5
+        && list.toSet().size() == list.size()
+        && canInvite(owner, list, 0)
+        && canInvite(owner, list, 1)
+        && canInvite(owner, list, 2)
+        && canInvite(owner, list, 3)
+        && canInvite(owner, list, 4);
+    }
+
     function likePath(checkInId, uid) {
       return /databases/$(database)/documents/check_ins/$(checkInId)/likes/$(uid);
     }
@@ -282,6 +363,10 @@ service cloud.firestore {
             isFollowNotification(uid, notificationId)
             || isTagNotification(uid, notificationId)
             || isSuggestionNotification(uid, notificationId)
+            || isTripInviteNotification(uid, notificationId)
+            || isTripJoinedNotification(uid, notificationId)
+            || isPlaceInviteNotification(uid, notificationId)
+            || isCommentNotification(uid, notificationId)
           );
         allow update: if isOwner(uid)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
@@ -420,12 +505,20 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time;
     }
 
-    // Gezi planları özeldir; yalnızca sahibi görür, oluşturur ve siler.
+    // Gezi planlarını sahibi, davet edilenler ve katılanlar görür. Yalnızca sahibi oluşturur
+    // ve siler. Davetler oluştururken verilir; davetli kendini invitedIds'den çıkarıp (kabul
+    // ederse) memberIds'e ekler, katılan da memberIds'den çıkarak ayrılır.
     match /planned_trips/{tripId} {
-      allow read, delete: if signedIn() && resource.data.userId == request.auth.uid;
+      allow read: if signedIn() && (
+        resource.data.userId == request.auth.uid
+        || request.auth.uid in resource.data.get('invitedIds', [])
+        || request.auth.uid in resource.data.get('memberIds', [])
+      );
+      allow delete: if signedIn() && resource.data.userId == request.auth.uid;
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly([
-          'userId', 'title', 'date', 'locationIds', 'locationNames', 'note', 'createdAt'
+          'userId', 'title', 'date', 'locationIds', 'locationNames', 'note', 'createdAt',
+          'invitedIds', 'memberIds'
         ])
         && request.resource.data.keys().hasAll([
           'userId', 'title', 'date', 'locationIds', 'locationNames', 'note', 'createdAt'
@@ -443,7 +536,43 @@ service cloud.firestore {
         && request.resource.data.locationNames.size() == request.resource.data.locationIds.size()
         && request.resource.data.note is string
         && request.resource.data.note.size() <= 500
+        && validInvites(request.auth.uid, request.resource.data.get('invitedIds', []))
+        && request.resource.data.get('memberIds', []) == []
         && request.resource.data.createdAt == request.time;
+
+      allow update: if signedIn() && (isTripResponse() || isTripLeave());
+    }
+
+    // Davetli yanıt verir: invitedIds'den yalnızca kendisi çıkar; kabul ederse memberIds'e
+    // yalnızca kendisi eklenir, reddederse memberIds değişmez.
+    function isTripResponse() {
+      let me = request.auth.uid;
+      let invitedBefore = resource.data.get('invitedIds', []);
+      let invitedAfter = request.resource.data.get('invitedIds', []);
+      let membersBefore = resource.data.get('memberIds', []);
+      let membersAfter = request.resource.data.get('memberIds', []);
+      return me in invitedBefore
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['invitedIds', 'memberIds'])
+        && invitedAfter.size() == invitedBefore.size() - 1
+        && invitedAfter.toSet() == invitedBefore.toSet().difference([me].toSet())
+        && (
+          membersAfter == membersBefore
+          || (
+            membersAfter.size() == membersBefore.size() + 1
+            && membersAfter.toSet() == membersBefore.toSet().union([me].toSet())
+          )
+        );
+    }
+
+    // Katılan kişi plandan ayrılır: memberIds'den yalnızca kendisi çıkar.
+    function isTripLeave() {
+      let me = request.auth.uid;
+      let membersBefore = resource.data.get('memberIds', []);
+      let membersAfter = request.resource.data.get('memberIds', []);
+      return me in membersBefore
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds'])
+        && membersAfter.size() == membersBefore.size() - 1
+        && membersAfter.toSet() == membersBefore.toSet().difference([me].toSet());
     }
 
     // Kişi bir paylaşımı bir kez şikâyet eder (id: checkInId_uid); şikâyetleri yalnızca admin görür.
@@ -492,22 +621,42 @@ service cloud.firestore {
         // Kullanıcının puan/ziyaret sayacı aynı batch'te artırılmalıdır.
         && getAfter(userPath(request.auth.uid)).data.lastCheckInId == checkInId;
 
-      // Tek izin verilen değişiklik beğeni sayacı: yalnızca ±1 ve aynı batch'te
-      // isteği yapanın beğeni kaydı eklenmiş/silinmiş olmalı.
-      allow update: if signedIn()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likeCount'])
-        && (
-          (
-            request.resource.data.likeCount == resource.data.get('likeCount', 0) + 1
-            && !exists(likePath(checkInId, request.auth.uid))
-            && existsAfter(likePath(checkInId, request.auth.uid))
+      // İzin verilen değişiklikler sayaçlardır. Beğeni: yalnızca ±1 ve aynı batch'te isteği
+      // yapanın beğeni kaydı eklenmiş/silinmiş olmalı. Yorum: yalnızca ±1 ve lastCommentId'deki
+      // yorum aynı batch'te eklenmiş/silinmiş olmalı (kim ekleyip silebileceğini yorum kuralı denetler).
+      allow update: if signedIn() && (
+        (
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likeCount'])
+          && (
+            (
+              request.resource.data.likeCount == resource.data.get('likeCount', 0) + 1
+              && !exists(likePath(checkInId, request.auth.uid))
+              && existsAfter(likePath(checkInId, request.auth.uid))
+            )
+            || (
+              request.resource.data.likeCount == resource.data.get('likeCount', 0) - 1
+              && exists(likePath(checkInId, request.auth.uid))
+              && !existsAfter(likePath(checkInId, request.auth.uid))
+            )
           )
-          || (
-            request.resource.data.likeCount == resource.data.get('likeCount', 0) - 1
-            && exists(likePath(checkInId, request.auth.uid))
-            && !existsAfter(likePath(checkInId, request.auth.uid))
+        )
+        || (
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['commentCount', 'lastCommentId'])
+          && request.resource.data.lastCommentId is string
+          && (
+            (
+              request.resource.data.commentCount == resource.data.get('commentCount', 0) + 1
+              && !exists(commentPath(checkInId, request.resource.data.lastCommentId))
+              && existsAfter(commentPath(checkInId, request.resource.data.lastCommentId))
+            )
+            || (
+              request.resource.data.commentCount == resource.data.get('commentCount', 0) - 1
+              && exists(commentPath(checkInId, request.resource.data.lastCommentId))
+              && !existsAfter(commentPath(checkInId, request.resource.data.lastCommentId))
+            )
           )
-        );
+        )
+      );
 
       // Sahibi veya admin silebilir; aynı batch'te sahibinin puanı ve ziyaret sayısı
       // geri alınmalıdır (users kuralındaki isCheckInDeletionUpdate).
@@ -527,6 +676,37 @@ service cloud.firestore {
         allow delete: if isOwner(likerId)
           && getAfter(checkInPath(checkInId)).data.likeCount
                == get(checkInPath(checkInId)).data.get('likeCount', 0) - 1;
+      }
+
+      // check_ins/{id}/comments/{commentId}: herkes okur. Yazan kendi adıyla yazar; paylaşımın
+      // sahibiyle arasında engel olmamalıdır. Yorumu yazan, paylaşımın sahibi veya admin siler.
+      // Her iki durumda da check-in'deki commentCount aynı batch'te ±1 değişmelidir.
+      match /comments/{commentId} {
+        allow read: if signedIn();
+        allow create: if signedIn()
+          && request.resource.data.keys().hasOnly(['userId', 'userName', 'text', 'createdAt'])
+          && request.resource.data.keys().hasAll(['userId', 'userName', 'text', 'createdAt'])
+          && request.resource.data.userId == request.auth.uid
+          && request.resource.data.userName == get(userPath(request.auth.uid)).data.displayName
+          && request.resource.data.text is string
+          && request.resource.data.text.trim().size() >= 1
+          // packages/shared/src/constants.ts MAX_COMMENT_LENGTH ile aynı olmalı.
+          && request.resource.data.text.size() <= 300
+          && request.resource.data.createdAt == request.time
+          && !exists(blockedPath(get(checkInPath(checkInId)).data.userId, request.auth.uid))
+          && !exists(blockedPath(request.auth.uid, get(checkInPath(checkInId)).data.userId))
+          && getAfter(checkInPath(checkInId)).data.lastCommentId == commentId
+          && getAfter(checkInPath(checkInId)).data.commentCount
+               == get(checkInPath(checkInId)).data.get('commentCount', 0) + 1;
+        allow delete: if signedIn()
+          && (
+            resource.data.userId == request.auth.uid
+            || get(checkInPath(checkInId)).data.userId == request.auth.uid
+            || isAdmin()
+          )
+          && getAfter(checkInPath(checkInId)).data.lastCommentId == commentId
+          && getAfter(checkInPath(checkInId)).data.commentCount
+               == get(checkInPath(checkInId)).data.get('commentCount', 0) - 1;
       }
     }
   }

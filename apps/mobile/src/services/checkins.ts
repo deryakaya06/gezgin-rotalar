@@ -4,6 +4,7 @@ import {
   getDoc,
   getDocs,
   increment,
+  limit,
   orderBy,
   query,
   serverTimestamp,
@@ -15,6 +16,7 @@ import {
   DUPLICATE_CHECKIN_WINDOW_HOURS,
   POINTS_PER_CHECKIN,
   type CheckIn,
+  type Interaction,
   type Visit,
   type WithId,
 } from '@repo/shared';
@@ -108,4 +110,19 @@ export async function fetchDayCheckIns(uid: string, day: string): Promise<WithId
     )
   );
   return snapshot.docs.map((d) => ({ id: d.id, ...(d.data() as CheckIn) }));
+}
+
+/** Öneri motorunun eğitim verisi: herkesin son check-in'leri (yalnızca kim, nereye, ne zaman). */
+export async function fetchRecentInteractions(count: number): Promise<Interaction[]> {
+  const snapshot = await getDocs(
+    query(collection(db, COLLECTIONS.checkIns), orderBy('createdAt', 'desc'), limit(count))
+  );
+  return snapshot.docs.map((d) => {
+    const data = d.data() as CheckIn;
+    return {
+      userId: data.userId,
+      locationId: data.locationId,
+      time: data.createdAt?.toDate?.().getTime() ?? Date.now(),
+    };
+  });
 }

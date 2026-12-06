@@ -3,7 +3,13 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { MAX_TRIP_STOPS, type Location, type WithId } from '@repo/shared';
+import {
+  MAX_TRIP_INVITES,
+  MAX_TRIP_STOPS,
+  type Location,
+  type UserProfile,
+  type WithId,
+} from '@repo/shared';
 
 import { ThemedCalendar } from '@/components/themed-calendar';
 import { ThemedText } from '@/components/themed-text';
@@ -11,6 +17,7 @@ import { ThemedView } from '@/components/themed-view';
 import { BackButton } from '@/components/ui/back-button';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Chip } from '@/components/ui/chip';
 import { TextField } from '@/components/ui/text-field';
 import { ContentColumn, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth';
@@ -18,13 +25,14 @@ import { useScrollToInput } from '@/hooks/use-scroll-to-input';
 import { useTheme } from '@/hooks/use-theme';
 import { fetchLocations, filterLocations } from '@/services/locations';
 import { createPlannedTrip } from '@/services/trips';
+import { fetchFollowList } from '@/services/users';
 import { dayKey } from '@/utils/route';
 
 const VISIBLE_RESULTS = 6;
 
 /** /plan-trip?date=2026-12-05 — ileri tarihli gezi planı formu. */
 export default function PlanTripScreen() {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const theme = useTheme();
   const { scrollRef, inputProps } = useScrollToInput();
   const router = useRouter();
@@ -36,6 +44,8 @@ export default function PlanTripScreen() {
   const [search, setSearch] = useState('');
   const [locations, setLocations] = useState<WithId<Location>[]>([]);
   const [selected, setSelected] = useState<WithId<Location>[]>([]);
+  const [following, setFollowing] = useState<WithId<UserProfile>[]>([]);
+  const [invitedIds, setInvitedIds] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -44,6 +54,24 @@ export default function PlanTripScreen() {
       .then(setLocations)
       .catch((e: Error) => setError('Mekanlar yüklenemedi: ' + e.message));
   }, []);
+
+  const uid = user?.uid;
+  useEffect(() => {
+    if (!uid) return;
+    fetchFollowList(uid, 'following')
+      .then(setFollowing)
+      .catch((e: Error) => console.log('Takip listesi alınamadı:', e.message));
+  }, [uid]);
+
+  function toggleInvite(id: string) {
+    setInvitedIds((prev) =>
+      prev.includes(id)
+        ? prev.filter((value) => value !== id)
+        : prev.length < MAX_TRIP_INVITES
+          ? [...prev, id]
+          : prev
+    );
+  }
 
   const results = useMemo(
     () =>
@@ -57,17 +85,22 @@ export default function PlanTripScreen() {
     const cleanTitle = title.trim();
     if (cleanTitle.length < 2) return setError('Plana en az 2 harfli bir ad ver.');
     if (selected.length === 0) return setError('En az bir mekan ekle.');
-    if (!user) return;
+    if (!user || !profile) return;
     setSaving(true);
     setError('');
     try {
-      await createPlannedTrip(user.uid, {
-        title: cleanTitle,
-        date,
-        locationIds: selected.map((l) => l.id),
-        locationNames: selected.map((l) => l.name),
-        note: note.trim(),
-      });
+      await createPlannedTrip(
+        user.uid,
+        profile.displayName,
+        {
+          title: cleanTitle,
+          date,
+          locationIds: selected.map((l) => l.id),
+          locationNames: selected.map((l) => l.name),
+          note: note.trim(),
+        },
+        invitedIds
+      );
       if (router.canGoBack()) router.back();
       else router.replace('/calendar');
     } catch (e) {
@@ -150,6 +183,27 @@ export default function PlanTripScreen() {
             </>
           ) : null}
 
+          {following.length > 0 ? (
+            <>
+              <ThemedText type="defaultSemiBold">
+                Davet et ({invitedIds.length}/{MAX_TRIP_INVITES})
+              </ThemedText>
+              <ThemedText type="caption" themeColor="textSecondary">
+                Seçtiğin kişilere bildirim gider; kabul edenler planı kendi takviminde görür.
+              </ThemedText>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+                {following.map((person) => (
+                  <Chip
+                    key={person.id}
+                    label={person.displayName}
+                    selected={invitedIds.includes(person.id)}
+                    onPress={() => toggleInvite(person.id)}
+                  />
+                ))}
+              </ScrollView>
+            </>
+          ) : null}
+
           <TextField
             placeholder="Not (isteğe bağlı)"
             value={note}
@@ -191,4 +245,5 @@ const styles = StyleSheet.create({
   },
   pressed: { opacity: 0.7 },
   note: { minHeight: 80, textAlignVertical: 'top' },
+  chips: { gap: Spacing.two },
 });

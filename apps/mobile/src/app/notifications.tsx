@@ -29,6 +29,12 @@ function describe(item: NotificationItem): { icon: IconName; title: string; body
   const { type, actorName, targetName } = item.data;
   if (type === 'follow') return { icon: 'person-add-outline', title: `${actorName} seni takip etmeye başladı.` };
   if (type === 'tag') return { icon: 'pricetag-outline', title: `${actorName} seni ${targetName} check-in'inde etiketledi.` };
+  if (type === 'trip_invite') {
+    return { icon: 'mail-outline', title: `${actorName} seni "${targetName}" gezisine davet etti.`, body: 'Takviminden katılabilir ya da reddedebilirsin.' };
+  }
+  if (type === 'trip_joined') return { icon: 'people-outline', title: `${actorName} "${targetName}" gezine katıldı.` };
+  if (type === 'place_invite') return { icon: 'paper-plane-outline', title: `${actorName} seni ${targetName} için davet etti: "Buraya gidelim mi?"` };
+  if (type === 'comment') return { icon: 'chatbubble-outline', title: `${actorName} ${targetName} paylaşımına yorum yaptı.` };
   if (type === 'suggestion_approved') {
     return { icon: 'checkmark-circle-outline', title: `"${targetName}" önerin onaylandı ve mekanlara eklendi.` };
   }
@@ -65,8 +71,14 @@ export default function NotificationsScreen() {
   function open(item: NotificationItem) {
     if (item.kind === 'announcement') {
       router.push({ pathname: '/location/[id]', params: { id: item.data.locationId } });
-    } else if (item.data.type === 'follow' || item.data.type === 'tag') {
+    } else if (item.data.type === 'follow') {
       router.push({ pathname: '/user/[id]', params: { id: item.data.actorId } });
+    } else if (item.data.type === 'tag' || item.data.type === 'comment') {
+      router.push({ pathname: '/check-in/[id]', params: { id: item.data.targetId } });
+    } else if (item.data.type === 'trip_invite' || item.data.type === 'trip_joined') {
+      router.push('/calendar');
+    } else if (item.data.type === 'place_invite') {
+      router.push({ pathname: '/location/[id]', params: { id: item.data.targetId } });
     } else {
       router.push('/suggestions');
     }

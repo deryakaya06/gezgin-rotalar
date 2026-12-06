@@ -7,6 +7,8 @@ import { after, before, describe, test } from 'node:test';
 import { deleteApp, initializeApp } from 'firebase/app';
 import { connectAuthEmulator, createUserWithEmailAndPassword, getAuth } from 'firebase/auth';
 import {
+  arrayRemove,
+  arrayUnion,
   collection,
   connectFirestoreEmulator,
   getDocs,
@@ -984,5 +986,300 @@ describe('bildirimler', () => {
     await setDoc(ref, announcement());
     assert.equal((await getDoc(doc(bob.db, 'announcements', ref.id))).data().title, 'Kampanya');
     await assert.rejects(setDoc(doc(collection(bob.db, 'announcements')), announcement()), 'normal kullanıcı');
+  });
+});
+
+// ---------------------------------------------------------------- Sprint 8
+
+const notice = (actor, actorName, type, targetId, targetName) => ({
+  type, actorId: actor.uid, actorName, targetId, targetName, read: false, createdAt: serverTimestamp(),
+});
+const inboxOf = (user, ownerUid, id) => doc(user.db, 'users', ownerUid, 'notifications', id);
+
+describe('gezi davetleri', () => {
+  const tripData = (uid, invitedIds, overrides = {}) => ({
+    userId: uid, title: 'Boğaz turu', date: '2026-12-20', locationIds: ['galata'],
+    locationNames: ['Galata Kulesi'], note: '', invitedIds, memberIds: [], createdAt: serverTimestamp(),
+    ...overrides,
+  });
+
+  /** apps/mobile/src/services/trips.ts createPlannedTrip ile aynı batch. */
+  async function createTrip(owner, name, invitedIds, { notify = invitedIds, ...overrides } = {}) {
+    const ref = doc(collection(owner.db, 'planned_trips'));
+    const batch = writeBatch(owner.db);
+    batch.set(ref, tripData(owner.uid, invitedIds, overrides));
+    for (const id of notify) {
+      batch.set(inboxOf(owner, id, `trip_${ref.id}`), notice(owner, name, 'trip_invite', ref.id, 'Boğaz turu'));
+    }
+    await batch.commit();
+    return ref.id;
+  }
+
+  /** respondToTripInvite ile aynı batch. */
+  function respond(user, name, tripId, ownerUid, accept) {
+    const batch = writeBatch(user.db);
+    batch.update(doc(user.db, 'planned_trips', tripId), {
+      invitedIds: arrayRemove(user.uid),
+      ...(accept ? { memberIds: arrayUnion(user.uid) } : {}),
+    });
+    if (accept) {
+      batch.set(
+        inboxOf(user, ownerUid, `tripjoin_${tripId}_${user.uid}`),
+        notice(user, name, 'trip_joined', tripId, 'Boğaz turu')
+      );
+    }
+    return batch.commit();
+  }
+
+  async function ownerWithFriends(count) {
+    const owner = await newUser('owner');
+    const friends = [];
+    for (let i = 0; i < count; i++) {
+      const friend = await newUser(`friend${i}`);
+      await followBatch(owner, friend.uid);
+      friends.push(friend);
+    }
+    return { owner, friends };
+  }
+
+  test('takip edilen kişiler davet edilir; davetli planı ve bildirimi görür, başkası göremez', async () => {
+    const { owner, friends: [ayse, can] } = await ownerWithFriends(2);
+    const stranger = await newUser('stranger');
+    const tripId = await createTrip(owner, 'owner', [ayse.uid, can.uid]);
+
+    assert.equal((await getDoc(doc(ayse.db, 'planned_trips', tripId))).data().title, 'Boğaz turu');
+    const invites = await getDocs(
+      query(collection(ayse.db, 'planned_trips'), where('invitedIds', 'array-contains', ayse.uid))
+    );
+    assert.equal(invites.size, 1);
+    assert.equal((await getDoc(inboxOf(ayse, ayse.uid, `trip_${tripId}`))).data().type, 'trip_invite');
+    await assert.rejects(getDoc(doc(stranger.db, 'planned_trips', tripId)));
+  });
+
+  test('en fazla 5 davetli bildirimleriyle tek batch\'te yazılabilir', async () => {
+    const { owner, friends } = await ownerWithFriends(6);
+    await createTrip(owner, 'owner', friends.slice(0, 5).map((f) => f.uid));
+    await assert.rejects(createTrip(owner, 'owner', friends.map((f) => f.uid)), '6 davetli');
+  });
+
+  test('takip edilmeyen, kendisi, tekrarlanan davetli veya hazır katılımcı reddedilir', async () => {
+    const { owner, friends: [ayse] } = await ownerWithFriends(1);
+    const stranger = await newUser('stranger');
+    await assert.rejects(createTrip(owner, 'owner', [stranger.uid]), 'takip edilmiyor');
+    await assert.rejects(createTrip(owner, 'owner', [owner.uid], { notify: [] }), 'kendisi');
+    await assert.rejects(createTrip(owner, 'owner', [ayse.uid, ayse.uid], { notify: [ayse.uid] }), 'tekrar');
+    await assert.rejects(createTrip(owner, 'owner', [], { memberIds: [ayse.uid] }), 'hazır katılımcı');
+  });
+
+  test('davet bildirimi yalnızca yeni planın davetlisine gider', async () => {
+    const { owner, friends: [ayse, can] } = await ownerWithFriends(2);
+    await assert.rejects(createTrip(owner, 'owner', [ayse.uid], { notify: [ayse.uid, can.uid] }), 'davetsiz bildirim');
+    const tripId = await createTrip(owner, 'owner', [ayse.uid]);
+    // Plan oluştuktan sonra bildirimle davet spamı yapılamaz.
+    await assert.rejects(
+      setDoc(inboxOf(owner, can.uid, `trip_${tripId}`), notice(owner, 'owner', 'trip_invite', tripId, 'Boğaz turu'))
+    );
+  });
+
+  test('davetli kabul eder: katılanlara geçer, sahibine bildirim gider', async () => {
+    const { owner, friends: [ayse, can] } = await ownerWithFriends(2);
+    const tripId = await createTrip(owner, 'owner', [ayse.uid, can.uid]);
+    await respond(ayse, 'friend0', tripId, owner.uid, true);
+    const data = (await getDoc(doc(owner.db, 'planned_trips', tripId))).data();
+    assert.deepEqual(data.memberIds, [ayse.uid]);
+    assert.deepEqual(data.invitedIds, [can.uid]);
+    assert.equal((await getDoc(inboxOf(owner, owner.uid, `tripjoin_${tripId}_${ayse.uid}`))).data().type, 'trip_joined');
+    const joined = await getDocs(
+      query(collection(ayse.db, 'planned_trips'), where('memberIds', 'array-contains', ayse.uid))
+    );
+    assert.equal(joined.size, 1);
+  });
+
+  test('reddeden yalnızca davetliler listesinden çıkar', async () => {
+    const { owner, friends: [ayse] } = await ownerWithFriends(1);
+    const tripId = await createTrip(owner, 'owner', [ayse.uid]);
+    await respond(ayse, 'friend0', tripId, owner.uid, false);
+    const data = (await getDoc(doc(owner.db, 'planned_trips', tripId))).data();
+    assert.deepEqual(data.invitedIds, []);
+    assert.deepEqual(data.memberIds, []);
+    await assert.rejects(getDoc(doc(ayse.db, 'planned_trips', tripId)), 'artık göremez');
+  });
+
+  test('davetsiz kişi katılamaz, davetli başkasını ekleyemez veya başkasının davetini silemez', async () => {
+    const { owner, friends: [ayse, can] } = await ownerWithFriends(2);
+    const stranger = await newUser('stranger');
+    const tripId = await createTrip(owner, 'owner', [ayse.uid, can.uid]);
+    await assert.rejects(
+      updateDoc(doc(stranger.db, 'planned_trips', tripId), { memberIds: arrayUnion(stranger.uid) })
+    );
+    await assert.rejects(
+      updateDoc(doc(ayse.db, 'planned_trips', tripId), {
+        invitedIds: arrayRemove(ayse.uid),
+        memberIds: arrayUnion(ayse.uid, stranger.uid),
+      })
+    );
+    await assert.rejects(
+      updateDoc(doc(ayse.db, 'planned_trips', tripId), { invitedIds: arrayRemove(can.uid) })
+    );
+    await assert.rejects(
+      updateDoc(doc(ayse.db, 'planned_trips', tripId), { invitedIds: arrayRemove(ayse.uid), title: 'Benim' })
+    );
+  });
+
+  test('katılan ayrılabilir, başkasını çıkaramaz; katılmayan katılım bildirimi uyduramaz', async () => {
+    const { owner, friends: [ayse, can] } = await ownerWithFriends(2);
+    const tripId = await createTrip(owner, 'owner', [ayse.uid, can.uid]);
+    await respond(ayse, 'friend0', tripId, owner.uid, true);
+    await respond(can, 'friend1', tripId, owner.uid, true);
+    await assert.rejects(updateDoc(doc(ayse.db, 'planned_trips', tripId), { memberIds: arrayRemove(can.uid) }));
+    await updateDoc(doc(ayse.db, 'planned_trips', tripId), { memberIds: arrayRemove(ayse.uid) });
+    assert.deepEqual((await getDoc(doc(owner.db, 'planned_trips', tripId))).data().memberIds, [can.uid]);
+
+    const stranger = await newUser('stranger');
+    await assert.rejects(
+      setDoc(
+        inboxOf(stranger, owner.uid, `tripjoin_${tripId}_${stranger.uid}`),
+        notice(stranger, 'stranger', 'trip_joined', tripId, 'Boğaz turu')
+      )
+    );
+  });
+
+  test('davetsiz eski planlar çalışmaya devam eder', async () => {
+    const bob = await newUser('bob');
+    const ref = doc(collection(bob.db, 'planned_trips'));
+    const { invitedIds, memberIds, ...legacy } = tripData(bob.uid, []);
+    await setDoc(ref, legacy);
+    const own = await getDocs(query(collection(bob.db, 'planned_trips'), where('userId', '==', bob.uid)));
+    assert.equal(own.size, 1);
+  });
+});
+
+describe('mekan daveti (buraya gidelim)', () => {
+  const today = () => {
+    const d = new Date();
+    return String(d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate());
+  };
+  const placeInvite = (actor, targetUid, { day = today(), name = 'Galata Kulesi' } = {}) =>
+    setDoc(
+      inboxOf(actor, targetUid, `place_galata_${actor.uid}_${day}`),
+      notice(actor, 'bob', 'place_invite', 'galata', name)
+    );
+
+  test('takip edilen kişiye günde bir kez davet gönderilir', async () => {
+    const bob = await newUser('bob');
+    const alice = await newUser('alice');
+    await followBatch(bob, alice.uid);
+    await placeInvite(bob, alice.uid);
+    assert.equal((await getDoc(inboxOf(alice, alice.uid, `place_galata_${bob.uid}_${today()}`))).data().targetName, 'Galata Kulesi');
+    await assert.rejects(placeInvite(bob, alice.uid), 'aynı gün ikinci davet');
+  });
+
+  test('takip edilmeyene, yanlış mekan adıyla veya başka bir günün id\'siyle davet gönderilemez', async () => {
+    const bob = await newUser('bob');
+    const alice = await newUser('alice');
+    const stranger = await newUser('stranger');
+    await followBatch(bob, alice.uid);
+    await assert.rejects(placeInvite(bob, stranger.uid), 'takip edilmiyor');
+    await assert.rejects(placeInvite(bob, alice.uid, { name: 'Sahte Mekan' }), 'ad uyuşmuyor');
+    await assert.rejects(placeInvite(bob, alice.uid, { day: '20990101' }), 'gün uyuşmuyor');
+  });
+});
+
+describe('yorumlar', () => {
+  async function postOf(owner) {
+    await checkInBatch(owner, { points: 0 });
+    return (await profileOf(owner)).lastCheckInId;
+  }
+
+  /** apps/mobile/src/services/comments.ts addComment ile aynı batch. */
+  async function comment(user, name, checkInId, ownerUid, { text = 'Harika!', counter = true, notify = true, userName = name } = {}) {
+    const ref = doc(collection(user.db, 'check_ins', checkInId, 'comments'));
+    const batch = writeBatch(user.db);
+    batch.set(ref, { userId: user.uid, userName, text, createdAt: serverTimestamp() });
+    if (counter) {
+      batch.update(doc(user.db, 'check_ins', checkInId), { commentCount: increment(1), lastCommentId: ref.id });
+    }
+    if (notify && ownerUid !== user.uid) {
+      batch.set(inboxOf(user, ownerUid, `comment_${ref.id}`), notice(user, name, 'comment', checkInId, 'Galata Kulesi'));
+    }
+    await batch.commit();
+    return ref.id;
+  }
+
+  function removeComment(user, checkInId, commentId, { counter = true } = {}) {
+    const batch = writeBatch(user.db);
+    batch.delete(doc(user.db, 'check_ins', checkInId, 'comments', commentId));
+    if (counter) {
+      batch.update(doc(user.db, 'check_ins', checkInId), { commentCount: increment(-1), lastCommentId: commentId });
+    }
+    return batch.commit();
+  }
+
+  test('yorum sayacı artırır ve paylaşım sahibine bildirim gider', async () => {
+    const bob = await newUser('bob');
+    const alice = await newUser('alice');
+    const post = await postOf(bob);
+    const id = await comment(alice, 'alice', post, bob.uid);
+    assert.equal((await getDoc(doc(bob.db, 'check_ins', post))).data().commentCount, 1);
+    assert.equal((await getDoc(inboxOf(bob, bob.uid, `comment_${id}`))).data().type, 'comment');
+    await comment(bob, 'bob', post, bob.uid); // kendi paylaşımına, bildirimsiz
+    assert.equal((await getDoc(doc(bob.db, 'check_ins', post))).data().commentCount, 2);
+  });
+
+  test('sayaçsız, başkası adına, boş veya çok uzun yorum reddedilir', async () => {
+    const bob = await newUser('bob');
+    const alice = await newUser('alice');
+    const post = await postOf(bob);
+    await assert.rejects(comment(alice, 'alice', post, bob.uid, { counter: false }), 'sayaç yok');
+    await assert.rejects(comment(alice, 'alice', post, bob.uid, { userName: 'bob' }), 'sahte ad');
+    await assert.rejects(comment(alice, 'alice', post, bob.uid, { text: '   ' }), 'boş');
+    await assert.rejects(comment(alice, 'alice', post, bob.uid, { text: 'x'.repeat(301) }), 'uzun');
+  });
+
+  test('sayaç yorum olmadan veya ikişer artırılamaz', async () => {
+    const bob = await newUser('bob');
+    const alice = await newUser('alice');
+    const post = await postOf(bob);
+    await assert.rejects(
+      updateDoc(doc(alice.db, 'check_ins', post), { commentCount: increment(1), lastCommentId: 'yok' })
+    );
+    const ref = doc(collection(alice.db, 'check_ins', post, 'comments'));
+    const batch = writeBatch(alice.db);
+    batch.set(ref, { userId: alice.uid, userName: 'alice', text: 'x', createdAt: serverTimestamp() });
+    batch.update(doc(alice.db, 'check_ins', post), { commentCount: increment(2), lastCommentId: ref.id });
+    await assert.rejects(batch.commit());
+  });
+
+  test('engelleyen kişinin paylaşımına yorum yapılamaz', async () => {
+    const bob = await newUser('bob');
+    const alice = await newUser('alice');
+    const post = await postOf(bob);
+    await setDoc(doc(bob.db, 'users', bob.uid, 'blocked', alice.uid), { createdAt: serverTimestamp() });
+    await assert.rejects(comment(alice, 'alice', post, bob.uid));
+  });
+
+  test('yorumu yazan ve paylaşım sahibi siler, üçüncü kişi silemez', async () => {
+    const bob = await newUser('bob');
+    const alice = await newUser('alice');
+    const eve = await newUser('eve');
+    const post = await postOf(bob);
+    const first = await comment(alice, 'alice', post, bob.uid);
+    const second = await comment(alice, 'alice', post, bob.uid);
+    await assert.rejects(removeComment(eve, post, first), 'üçüncü kişi');
+    await assert.rejects(removeComment(alice, post, first, { counter: false }), 'sayaçsız silme');
+    await removeComment(alice, post, first);
+    await removeComment(bob, post, second);
+    assert.equal((await getDoc(doc(bob.db, 'check_ins', post))).data().commentCount, 0);
+  });
+
+  test('başkasının yorumu için bildirim uydurulamaz', async () => {
+    const bob = await newUser('bob');
+    const alice = await newUser('alice');
+    const eve = await newUser('eve');
+    const post = await postOf(bob);
+    const id = await comment(alice, 'alice', post, bob.uid, { notify: false });
+    await assert.rejects(
+      setDoc(inboxOf(eve, bob.uid, `comment_${id}`), notice(eve, 'eve', 'comment', post, 'Galata Kulesi'))
+    );
   });
 });
