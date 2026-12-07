@@ -81,8 +81,8 @@ function EditProfileForm({ uid, profile }: { uid: string; profile: UserProfile }
         <View style={styles.field}>
           <ThemedText type="caption" themeColor="textSecondary">Hesap türü</ThemedText>
           <View style={styles.chips}>
-            <Chip label="💑 Çift" selected={accountType === 'couple'} onPress={() => setAccountType('couple')} />
-            <Chip label="👥 Arkadaşlar" selected={accountType === 'friends'} onPress={() => setAccountType('friends')} />
+            <Chip label="Çift" selected={accountType === 'couple'} onPress={() => setAccountType('couple')} />
+            <Chip label="Arkadaşlar" selected={accountType === 'friends'} onPress={() => setAccountType('friends')} />
           </View>
         </View>
         {error ? <ThemedText type="small" style={{ color: theme.danger }}>{error}</ThemedText> : null}
