@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import type { UserProfile } from '@repo/shared';
@@ -8,14 +8,9 @@ import { ThemedText } from '@/components/themed-text';
 import { Card } from '@/components/ui/card';
 import { Radius, Spacing } from '@/constants/theme';
 import { useFollowCounts } from '@/hooks/use-follow-counts';
+import { subscribeBadges } from '@/services/badges';
 
-const BADGES = [
-  { id: 'first', emoji: '🌱', label: 'İlk Adım', min: 1 },
-  { id: 'explorer', emoji: '🧭', label: 'Kaşif', min: 5 },
-  { id: 'master', emoji: '🏆', label: 'Rota Ustası', min: 10 },
-];
-
-/** Profil kartı + puan/check-in/rozet istatistikleri. Kendi profilin ve başkalarınınki için ortak. */
+/** Profil kartı + puan/check-in/rozet sayıları. Kendi profilin ve başkalarınınki için ortak. */
 export function ProfileSummary({
   uid,
   profile,
@@ -42,12 +37,21 @@ export function ProfileSummary({
     router.push({ pathname: '/follows', params: { uid, type, name: profile?.displayName ?? '' } });
   }
   const checkInCount = profile?.visitCount ?? 0;
-  const earnedBadges = BADGES.filter((b) => checkInCount >= b.min);
+  // Rozet sayısı kurallarla doğrulanmış gerçek rozetlerden (users/{uid}/badges) gelir.
+  const [badgeCount, setBadgeCount] = useState<{ uid: string; count: number } | null>(null);
+  useEffect(() => {
+    if (!uid) return;
+    return subscribeBadges(
+      uid,
+      (earned) => setBadgeCount({ uid, count: earned.size }),
+      (e) => console.log('Rozet sayısı alınamadı:', e.message)
+    );
+  }, [uid]);
 
   const stats = [
     { label: 'Toplam Puan', value: profile?.totalPoints ?? 0 },
     { label: 'Check-in', value: checkInCount },
-    { label: 'Rozet', value: earnedBadges.length },
+    { label: 'Rozet', value: badgeCount && badgeCount.uid === uid ? badgeCount.count : 0 },
   ];
 
   return (
@@ -112,19 +116,6 @@ export function ProfileSummary({
           </Card>
         ))}
       </View>
-
-      {earnedBadges.length > 0 && (
-        <View style={styles.badgeRow}>
-          {earnedBadges.map((b) => (
-            <View key={b.id} style={styles.badgeItem}>
-              <ThemedText style={styles.badgeEmoji}>{b.emoji}</ThemedText>
-              <ThemedText type="caption" themeColor="textSecondary">
-                {b.label}
-              </ThemedText>
-            </View>
-          ))}
-        </View>
-      )}
     </>
   );
 }
@@ -138,7 +129,4 @@ const styles = StyleSheet.create({
   statsRow: { flexDirection: 'row', gap: Spacing.three },
   statBox: { flex: 1, alignItems: 'center', borderRadius: Radius.medium },
   statNumber: { fontSize: 22, lineHeight: 30 },
-  badgeRow: { flexDirection: 'row', gap: Spacing.three, justifyContent: 'center' },
-  badgeItem: { alignItems: 'center', gap: 2 },
-  badgeEmoji: { fontSize: 28, lineHeight: 34 },
 });
