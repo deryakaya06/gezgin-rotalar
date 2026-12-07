@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   lint-and-types:
-    name: Lint ve tip kontrolü
+    name: Lint, tip kontrolü ve birim testleri
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -23,7 +23,8 @@ jobs:
 
       - run: npm ci
 
-      - run: npx turbo run lint check-types
+      # Birim testleri: öneri motoru, rota optimizasyonu, rozetler (packages/shared).
+      - run: npx turbo run lint check-types test
 
   firestore-rules:
     name: Firestore kural testleri
