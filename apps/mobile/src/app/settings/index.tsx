@@ -47,6 +47,7 @@ export default function SettingsScreen() {
 
       <SettingsSection title="Hesabın">
         <SettingsRow icon="person-circle-outline" label="Profili düzenle" onPress={() => router.push('/settings/edit-profile')} />
+        <SettingsRow icon="id-card-outline" label="Hesap bilgileri" onPress={() => router.push('/settings/account')} />
         <SettingsRow icon="shield-checkmark-outline" label="Şifre ve güvenlik" onPress={() => router.push('/settings/security')} />
       </SettingsSection>
 

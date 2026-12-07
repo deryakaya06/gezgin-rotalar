@@ -93,6 +93,7 @@ function RootNavigator() {
           <Stack.Screen name="trip/[id]" />
           <Stack.Screen name="settings/index" />
           <Stack.Screen name="settings/edit-profile" />
+          <Stack.Screen name="settings/account" />
           <Stack.Screen name="settings/security" />
           <Stack.Screen name="settings/privacy" />
           <Stack.Screen name="settings/blocked" />

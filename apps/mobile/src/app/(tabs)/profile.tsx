@@ -51,16 +51,11 @@ export default function ProfileScreen() {
             <ThemedText type="subtitle" style={styles.title}>
               Profil
             </ThemedText>
-            <HeaderButton icon="create-outline" label="Profili düzenle" href="/settings/edit-profile" />
             <HeaderButton icon="trophy-outline" label="Lider tablosu" href="/leaderboard" />
             <HeaderButton icon="menu" label="Ayarlar ve gizlilik" href="/settings" />
           </View>
 
-          <ProfileSummary uid={user?.uid} profile={profile} onEditPhoto={editPhoto} photoBusy={photoBusy}>
-            <ThemedText type="caption" themeColor="textSecondary">
-              {user?.email}
-            </ThemedText>
-          </ProfileSummary>
+          <ProfileSummary uid={user?.uid} profile={profile} onEditPhoto={editPhoto} photoBusy={photoBusy} />
 
           <Pressable
             accessibilityRole="button"
