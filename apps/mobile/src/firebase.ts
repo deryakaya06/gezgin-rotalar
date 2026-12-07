@@ -11,4 +11,6 @@ const app = initializeApp(firebaseConfig);
 export const auth = initializeAuth(app, {
   persistence: getReactNativePersistence(AsyncStorage),
 });
+// Doğrulama ve şifre sıfırlama e-postaları Türkçe gelsin.
+auth.languageCode = 'tr';
 export const db = getFirestore(app);

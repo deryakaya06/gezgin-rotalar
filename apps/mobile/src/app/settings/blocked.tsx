@@ -55,6 +55,10 @@ export default function BlockedUsersScreen() {
               <Button title="Engeli Kaldır" variant="outline" size="small" onPress={() => unblock(person.id)} />
             </View>
           ))}
+        <ThemedText type="small" themeColor="textSecondary">
+          Engellediğin kişinin paylaşımlarını görmezsin ve birbirinizi takip edemezsiniz. Karşı taraf engellendiğini
+          görmez, ancak profilini görmeye devam edebilir.
+        </ThemedText>
         {ids.length === 0 ? (
           <ThemedText themeColor="textSecondary" style={styles.empty}>
             Kimseyi engellemedin.

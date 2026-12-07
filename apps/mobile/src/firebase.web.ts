@@ -8,4 +8,6 @@ import { firebaseConfig } from '@/firebase-config';
 const app = initializeApp(firebaseConfig);
 
 export const auth = getAuth(app);
+// Doğrulama ve şifre sıfırlama e-postaları Türkçe gelsin.
+auth.languageCode = 'tr';
 export const db = getFirestore(app);
