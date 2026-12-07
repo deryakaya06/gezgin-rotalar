@@ -132,12 +132,12 @@ export default function LoginScreen() {
             {mode === 'register' && (
               <View style={styles.typeRow}>
                 <Chip
-                  label="💑 Çift"
+                  label="Çift"
                   selected={accountType === 'couple'}
                   onPress={() => setAccountType('couple')}
                 />
                 <Chip
-                  label="👥 Arkadaşlar"
+                  label="Arkadaşlar"
                   selected={accountType === 'friends'}
                   onPress={() => setAccountType('friends')}
                 />
