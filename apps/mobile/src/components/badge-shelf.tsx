@@ -21,6 +21,8 @@ export function BadgeShelf({ uid, own }: { uid: string; own: boolean }) {
   const [earned, setEarned] = useState<EarnedBadges | null>(null);
   const [statuses, setStatuses] = useState<Partial<Record<BadgeId, BadgeStatus>>>({});
   const [selected, setSelected] = useState<BadgeId | null>(null);
+  // Raf kapalı başlar; başlıktaki madalyaya dokununca açılır.
+  const [open, setOpen] = useState(false);
   const [fresh, setFresh] = useState<string[]>([]);
 
   useEffect(
@@ -54,15 +56,30 @@ export function BadgeShelf({ uid, own }: { uid: string; own: boolean }) {
 
   return (
     <View style={styles.section}>
-      <ThemedText type="heading">
-        Rozetler ({earned.size}/{BADGES.length})
-      </ThemedText>
+      <Pressable
+        onPress={() => setOpen((v) => !v)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={`Rozetler, ${earned.size} / ${BADGES.length} kazanıldı`}
+        style={({ pressed }) => [styles.toggle, { backgroundColor: theme.surface, shadowColor: theme.shadow }, pressed && styles.pressed]}
+      >
+        <View style={[styles.toggleIcon, { backgroundColor: theme.primary }]}>
+          <Ionicons name="ribbon-outline" size={20} color={theme.onPrimary} />
+        </View>
+        <ThemedText type="defaultSemiBold" style={styles.toggleText}>
+          Rozetler
+        </ThemedText>
+        <ThemedText type="smallBold" themeColor="textSecondary">
+          {earned.size}/{BADGES.length}
+        </ThemedText>
+        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={theme.textSecondary} />
+      </Pressable>
       {fresh.length > 0 ? (
         <Card style={[styles.fresh, { backgroundColor: theme.highlightSoft }]}>
           <ThemedText type="smallBold">🎉 Yeni rozet: {fresh.join(', ')}</ThemedText>
         </Card>
       ) : null}
-      {visible.length === 0 ? (
+      {!open ? null : visible.length === 0 ? (
         <ThemedText type="small" themeColor="textSecondary">Henüz rozet yok.</ThemedText>
       ) : (
         <View style={styles.grid}>
@@ -108,7 +125,7 @@ export function BadgeShelf({ uid, own }: { uid: string; own: boolean }) {
           })}
         </View>
       )}
-      {detail ? (
+      {open && detail ? (
         <ThemedText type="small" themeColor="textSecondary" style={styles.detail}>
           {detail.title}: {detail.description}
           {earned.get(detail.id)
@@ -124,6 +141,19 @@ export function BadgeShelf({ uid, own }: { uid: string; own: boolean }) {
 
 const styles = StyleSheet.create({
   section: { gap: Spacing.two },
+  toggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.three,
+    padding: Spacing.three,
+    borderRadius: Radius.large,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.12,
+    shadowRadius: 10,
+    elevation: 2,
+  },
+  toggleIcon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  toggleText: { flex: 1 },
   fresh: { paddingVertical: Spacing.two },
   grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: Spacing.three },
   badge: { width: '25%', alignItems: 'center', gap: 4, paddingHorizontal: 2 },
