@@ -44,6 +44,7 @@ export default function ProfileScreen() {
 
           <Button title="Profili Düzenle" variant="outline" onPress={() => router.push('/settings/edit-profile')} />
           <Button title="Lider Tablosunu Gör" onPress={() => router.push('/leaderboard')} />
+          <Button title="İstatistiklerim" variant="outline" onPress={() => router.push('/stats')} />
           {user ? <BadgeShelf uid={user.uid} own /> : null}
         </ScrollView>
       </SafeAreaView>

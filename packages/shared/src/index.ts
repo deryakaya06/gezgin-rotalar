@@ -4,3 +4,4 @@ export * from './types';
 export * from './recommend';
 export * from './route-optimizer';
 export * from './badges';
+export * from './stats';
