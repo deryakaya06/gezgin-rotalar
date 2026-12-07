@@ -75,8 +75,10 @@ export default function NotificationsScreen() {
       router.push({ pathname: '/user/[id]', params: { id: item.data.actorId } });
     } else if (item.data.type === 'tag' || item.data.type === 'comment') {
       router.push({ pathname: '/check-in/[id]', params: { id: item.data.targetId } });
-    } else if (item.data.type === 'trip_invite' || item.data.type === 'trip_joined') {
+    } else if (item.data.type === 'trip_invite') {
       router.push('/calendar');
+    } else if (item.data.type === 'trip_joined') {
+      router.push({ pathname: '/trip/[id]', params: { id: item.data.targetId } });
     } else if (item.data.type === 'place_invite') {
       router.push({ pathname: '/location/[id]', params: { id: item.data.targetId } });
     } else {

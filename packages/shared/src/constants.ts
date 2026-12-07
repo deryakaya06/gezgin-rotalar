@@ -40,6 +40,12 @@ export const MAX_PLACE_INVITES = 5;
 /** Yorum uzunluğu sınırı; firestore.rules aynı sınırı uygular. */
 export const MAX_COMMENT_LENGTH = 300;
 
+/** Gezi sohbeti mesaj uzunluğu sınırı; firestore.rules aynı sınırı uygular. */
+export const MAX_MESSAGE_LENGTH = 500;
+
+/** Bir gezi anketindeki en fazla şık; firestore.rules aynı sınırı uygular. */
+export const MAX_POLL_OPTIONS = 4;
+
 /**
  * Check-in fotoğrafları Cloudinary'de tutulur (Firebase Storage Spark planında yok).
  * İkisi de gizli değildir: imzasız yükleme ayarı istemcide bulunmak zorundadır.

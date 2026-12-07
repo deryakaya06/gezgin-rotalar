@@ -354,7 +354,14 @@ export default function CalendarScreen() {
             const members = trip.memberIds ?? [];
             const pending = trip.invitedIds ?? [];
             return (
-              <Card key={trip.id} style={styles.trip}>
+              <Pressable
+                key={trip.id}
+                onPress={() => router.push({ pathname: '/trip/[id]', params: { id: trip.id } })}
+                accessibilityRole="button"
+                accessibilityHint="Gezi sohbetini ve anketleri açar"
+                style={({ pressed }) => pressed && { opacity: 0.8 }}
+              >
+              <Card style={styles.trip}>
                 <View style={styles.tripHead}>
                   <Ionicons name={members.length > 0 ? 'people-outline' : 'calendar-outline'} size={18} color={theme.primary} />
                   <ThemedText type="defaultSemiBold" style={styles.stopText}>{trip.title}</ThemedText>
@@ -388,7 +395,14 @@ export default function CalendarScreen() {
                     ))}
                   </View>
                 ) : null}
+                <View style={styles.openRow}>
+                  <Ionicons name="chatbubbles-outline" size={14} color={theme.primary} />
+                  <ThemedText type="caption" style={{ color: theme.primary }}>
+                    Sohbet ve anketler
+                  </ThemedText>
+                </View>
               </Card>
+              </Pressable>
             );
           })}
 
@@ -462,6 +476,7 @@ const styles = StyleSheet.create({
   inviteCard: { borderWidth: 1 },
   inviteActions: { flexDirection: 'row', gap: Spacing.two, marginTop: Spacing.two },
   people: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.one, marginTop: Spacing.one },
+  openRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: Spacing.one },
   person: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999 },
   tripHead: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   companions: { gap: Spacing.two },

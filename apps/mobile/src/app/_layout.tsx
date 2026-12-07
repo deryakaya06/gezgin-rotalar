@@ -90,6 +90,7 @@ function RootNavigator() {
           <Stack.Screen name="check-in/[id]" />
           <Stack.Screen name="recommendations" />
           <Stack.Screen name="stats" />
+          <Stack.Screen name="trip/[id]" />
           <Stack.Screen name="settings/index" />
           <Stack.Screen name="settings/edit-profile" />
           <Stack.Screen name="settings/security" />

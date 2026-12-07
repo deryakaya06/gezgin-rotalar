@@ -646,6 +646,124 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time;
 
       allow update: if signedIn() && (isTripResponse() || isTripLeave());
+
+      // Gezi sohbeti: yalnızca plan sahibi ve katılanlar okur ve yazar; mesajı yazan siler.
+      match /messages/{messageId} {
+        allow read: if isTripParticipant(tripId);
+        allow create: if isTripParticipant(tripId)
+          && request.resource.data.keys().hasOnly(['userId', 'userName', 'text', 'createdAt'])
+          && request.resource.data.keys().hasAll(['userId', 'userName', 'text', 'createdAt'])
+          && request.resource.data.userId == request.auth.uid
+          && request.resource.data.userName == get(userPath(request.auth.uid)).data.displayName
+          && request.resource.data.text is string
+          && request.resource.data.text.trim().size() >= 1
+          // packages/shared/src/constants.ts MAX_MESSAGE_LENGTH ile aynı olmalı.
+          && request.resource.data.text.size() <= 500
+          && request.resource.data.createdAt == request.time;
+        allow delete: if signedIn() && resource.data.userId == request.auth.uid;
+      }
+
+      // Gezi anketleri: katılımcılar açar ve oy verir. Oy sayıları (counts) yalnızca aynı
+      // batch'te isteği yapanın oy kaydı eklenip silinerek ve yalnızca seçtiği şıkta ±1 değişir.
+      match /polls/{pollId} {
+        allow read: if isTripParticipant(tripId);
+        allow create: if isTripParticipant(tripId)
+          && request.resource.data.keys().hasOnly(['question', 'options', 'counts', 'createdBy', 'createdAt'])
+          && request.resource.data.keys().hasAll(['question', 'options', 'counts', 'createdBy', 'createdAt'])
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.question is string
+          && request.resource.data.question.trim().size() >= 2
+          && request.resource.data.question.size() <= 120
+          && validPollOptions(request.resource.data.options)
+          && request.resource.data.counts is list
+          && request.resource.data.counts.size() == request.resource.data.options.size()
+          && request.resource.data.counts.toSet() == [0].toSet()
+          && request.resource.data.createdAt == request.time;
+        allow update: if isTripParticipant(tripId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['counts'])
+          && (
+            (
+              !exists(pollVotePath(tripId, pollId, request.auth.uid))
+              && existsAfter(pollVotePath(tripId, pollId, request.auth.uid))
+              && countsChanged(
+                resource.data.counts, request.resource.data.counts,
+                getAfter(pollVotePath(tripId, pollId, request.auth.uid)).data.option, 1)
+            )
+            || (
+              exists(pollVotePath(tripId, pollId, request.auth.uid))
+              && !existsAfter(pollVotePath(tripId, pollId, request.auth.uid))
+              && countsChanged(
+                resource.data.counts, request.resource.data.counts,
+                get(pollVotePath(tripId, pollId, request.auth.uid)).data.option, -1)
+            )
+          );
+        // Anketi açan ya da plan sahibi kaldırır.
+        allow delete: if signedIn()
+          && (resource.data.createdBy == request.auth.uid
+            || get(tripPath(tripId)).data.userId == request.auth.uid);
+
+        match /votes/{voterId} {
+          allow read: if isTripParticipant(tripId);
+          allow create: if isOwner(voterId)
+            && isTripParticipant(tripId)
+            && request.resource.data.keys().hasOnly(['option', 'createdAt'])
+            && request.resource.data.keys().hasAll(['option', 'createdAt'])
+            && request.resource.data.option is int
+            && request.resource.data.option >= 0
+            && request.resource.data.option < get(pollPath(tripId, pollId)).data.options.size()
+            && request.resource.data.createdAt == request.time
+            && getAfter(pollPath(tripId, pollId)).data.counts[request.resource.data.option]
+                 == get(pollPath(tripId, pollId)).data.counts[request.resource.data.option] + 1;
+          allow delete: if isOwner(voterId)
+            && getAfter(pollPath(tripId, pollId)).data.counts[resource.data.option]
+                 == get(pollPath(tripId, pollId)).data.counts[resource.data.option] - 1;
+        }
+      }
+    }
+
+    function isTripParticipant(tripId) {
+      let trip = get(tripPath(tripId)).data;
+      return signedIn()
+        && (trip.userId == request.auth.uid || request.auth.uid in trip.get('memberIds', []));
+    }
+
+    function pollPath(tripId, pollId) {
+      return /databases/$(database)/documents/planned_trips/$(tripId)/polls/$(pollId);
+    }
+
+    function pollVotePath(tripId, pollId, uid) {
+      return /databases/$(database)/documents/planned_trips/$(tripId)/polls/$(pollId)/votes/$(uid);
+    }
+
+    // Şık metinleri 1–60 karakter, 2–4 şık, tekrarsız (MAX_POLL_OPTIONS ile aynı olmalı).
+    function validPollOption(options, i) {
+      return options.size() <= i
+        || (options[i] is string && options[i].trim().size() >= 1 && options[i].size() <= 60);
+    }
+
+    function validPollOptions(options) {
+      return options is list
+        && options.size() >= 2
+        && options.size() <= 4
+        && options.toSet().size() == options.size()
+        && validPollOption(options, 0)
+        && validPollOption(options, 1)
+        && validPollOption(options, 2)
+        && validPollOption(options, 3);
+    }
+
+    // Yalnızca seçilen şık delta kadar değişir, diğerleri aynı kalır.
+    function countCell(before, after, i, option, delta) {
+      return before.size() <= i || after[i] == before[i] + (i == option ? delta : 0);
+    }
+
+    function countsChanged(before, after, option, delta) {
+      return after is list
+        && after.size() == before.size()
+        && countCell(before, after, 0, option, delta)
+        && countCell(before, after, 1, option, delta)
+        && countCell(before, after, 2, option, delta)
+        && countCell(before, after, 3, option, delta);
     }
 
     // Davetli yanıt verir: invitedIds'den yalnızca kendisi çıkar; kabul ederse memberIds'e

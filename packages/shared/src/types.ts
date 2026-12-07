@@ -118,6 +118,26 @@ export type PlannedTrip = {
   createdAt: FirestoreTimestamp | null;
 };
 
+/** planned_trips/{tripId}/messages/{id} — gezi sohbeti; yalnızca sahibi ve katılanlar görür. */
+export type TripMessage = {
+  userId: string;
+  userName: string;
+  text: string;
+  createdAt: FirestoreTimestamp | null;
+};
+
+/**
+ * planned_trips/{tripId}/polls/{id} — gezi anketi. counts[i], options[i] şıkkının oy sayısıdır;
+ * oylar polls/{id}/votes/{uid} altında ve sayaçla aynı batch'te yazılır.
+ */
+export type TripPoll = {
+  question: string;
+  options: string[];
+  counts: number[];
+  createdBy: string;
+  createdAt: FirestoreTimestamp | null;
+};
+
 export type ReportReason = 'spam' | 'inappropriate' | 'fake' | 'other';
 
 /** reports/{checkInId}_{reporterId} — kişi başına bir şikâyet; yalnızca admin okur. */
