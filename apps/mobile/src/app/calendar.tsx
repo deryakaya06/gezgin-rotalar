@@ -191,6 +191,13 @@ export default function CalendarScreen() {
   const days = useMemo(() => groupCheckInsByDay(checkIns), [checkIns]);
   // Gün seçilmediyse son check-in yapılan gün açılır.
   const selected = picked ?? [...days.keys()].at(-1) ?? dayKey(new Date());
+  // Seçili gün ne olursa olsun yaklaşan planlar takvimin altında listelenir.
+  const upcoming = useMemo(() => {
+    const today = dayKey(new Date());
+    return trips
+      .filter((trip) => trip.date >= today)
+      .sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
+  }, [trips]);
   const dayCheckIns = useMemo(() => days.get(selected) ?? [], [days, selected]);
   const dayTrips = useMemo(() => trips.filter((trip) => trip.date === selected), [trips, selected]);
   const companionKey = `${selected}|${companionIds.join(',')}`;
@@ -364,6 +371,33 @@ export default function CalendarScreen() {
             onPress={() => router.push({ pathname: '/plan-trip', params: { date: selected } })}
           />
 
+          {upcoming.length > 0 ? (
+            <View style={styles.upcoming}>
+              <ThemedText type="heading">Yaklaşan Planların ({upcoming.length})</ThemedText>
+              {upcoming.map((trip) => (
+                <Pressable
+                  key={trip.id}
+                  onPress={() => setPicked(trip.date)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${trip.title}, ${formatDay(trip.date)}. O günü aç`}
+                  style={({ pressed }) => [
+                    styles.upcomingRow,
+                    { backgroundColor: trip.date === selected ? theme.primarySoft : theme.backgroundElement },
+                    pressed && { opacity: 0.7 },
+                  ]}
+                >
+                  <Ionicons name="calendar-outline" size={16} color={theme.primary} />
+                  <ThemedText type="smallBold" numberOfLines={1} style={styles.stopText}>
+                    {trip.title}
+                  </ThemedText>
+                  <ThemedText type="caption" themeColor="textSecondary">
+                    {formatDay(trip.date)}
+                  </ThemedText>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+
           <ThemedText type="heading">{formatDay(selected)}</ThemedText>
 
           {error ? <ThemedText style={{ color: theme.danger }}>{error}</ThemedText> : null}
@@ -492,6 +526,8 @@ const styles = StyleSheet.create({
   legendDot: { width: 10, height: 10, borderRadius: 5 },
   trip: { gap: Spacing.one },
   invites: { gap: Spacing.two },
+  upcoming: { gap: Spacing.two },
+  upcomingRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, padding: Spacing.three, borderRadius: 14 },
   inviteCard: { borderWidth: 1 },
   inviteActions: { flexDirection: 'row', gap: Spacing.two, marginTop: Spacing.two },
   people: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.one, marginTop: Spacing.one },
