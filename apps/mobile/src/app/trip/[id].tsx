@@ -8,6 +8,7 @@ import {
   COLLECTIONS,
   MAX_MESSAGE_LENGTH,
   MAX_POLL_OPTIONS,
+  type Location,
   type PlannedTrip,
   type TripMessage,
   type TripPoll,
@@ -17,6 +18,7 @@ import {
 import { PollCard } from '@/components/poll-card';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { TripRoute } from '@/components/trip-route';
 import { BackButton } from '@/components/ui/back-button';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -26,12 +28,13 @@ import { ContentColumn, Radius, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth';
 import { db } from '@/firebase';
 import { useTheme } from '@/hooks/use-theme';
+import { fetchLocation } from '@/services/locations';
 import { createPoll, subscribePolls } from '@/services/polls';
 import { deleteTripMessage, sendTripMessage, subscribeTripMessages } from '@/services/trip-chat';
 import { fetchUsers } from '@/services/users';
 import { confirmAction } from '@/utils/confirm';
 
-type Tab = 'sohbet' | 'anketler';
+type Tab = 'rota' | 'sohbet' | 'anketler';
 
 function formatDay(key: string) {
   const [year, month, day] = key.split('-').map(Number);
@@ -125,7 +128,8 @@ export default function TripScreen() {
   const [trip, setTrip] = useState<WithId<PlannedTrip> | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'denied'>('loading');
   const [names, setNames] = useState<Record<string, string>>({});
-  const [tab, setTab] = useState<Tab>('sohbet');
+  const [tab, setTab] = useState<Tab>('rota');
+  const [stops, setStops] = useState<WithId<Location>[]>([]);
   const [messages, setMessages] = useState<WithId<TripMessage>[]>([]);
   const [polls, setPolls] = useState<WithId<TripPoll>[]>([]);
   const [text, setText] = useState('');
@@ -151,6 +155,30 @@ export default function TripScreen() {
     [trip]
   );
   const isParticipant = !!uid && participantIds.includes(uid);
+
+  // Duraklar planlanan sırayla yüklenir; silinmiş mekan adıyla, konumsuz kalır.
+  const stopsKey = trip ? trip.locationIds.join(',') : '';
+  const stopNames = trip?.locationNames;
+  useEffect(() => {
+    if (!stopsKey) return;
+    const ids = stopsKey.split(',');
+    let cancelled = false;
+    Promise.all(ids.map((locationId) => fetchLocation(locationId).catch(() => null)))
+      .then((found) => {
+        if (cancelled) return;
+        setStops(
+          found.map(
+            (location, index) =>
+              location ?? ({ id: ids[index], name: stopNames?.[index] ?? 'Mekan' } as WithId<Location>)
+          )
+        );
+      });
+    return () => {
+      cancelled = true;
+    };
+    // stopNames yalnızca yedek ad; duraklar değişmedikçe yeniden yüklemeye gerek yok.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stopsKey]);
 
   const peopleKey = participantIds.join(',');
   useEffect(() => {
@@ -218,9 +246,6 @@ export default function TripScreen() {
       <ThemedText type="small" themeColor="textSecondary">
         {formatDay(trip.date)} · Planlayan: {nameOf(trip.userId)}
       </ThemedText>
-      <ThemedText type="small" themeColor="textSecondary">
-        {trip.locationNames.map((name, index) => `${index + 1}. ${name}`).join('  ·  ')}
-      </ThemedText>
       <View style={styles.people}>
         {participantIds.map((personId) => (
           <View key={personId} style={[styles.person, { backgroundColor: theme.primarySoft }]}>
@@ -237,6 +262,7 @@ export default function TripScreen() {
       </View>
       {isParticipant ? (
         <View style={styles.tabs}>
+          <Chip label="Rota" selected={tab === 'rota'} onPress={() => setTab('rota')} />
           <Chip label={`Sohbet (${messages.length})`} selected={tab === 'sohbet'} onPress={() => setTab('sohbet')} />
           <Chip label={`Anketler (${polls.length})`} selected={tab === 'anketler'} onPress={() => setTab('anketler')} />
         </View>
@@ -249,13 +275,19 @@ export default function TripScreen() {
     </View>
   );
 
-  if (!isParticipant || tab === 'anketler') {
+  if (!isParticipant || tab !== 'sohbet') {
     return (
       <ThemedView style={styles.container}>
         <SafeAreaView style={styles.safeArea}>
           <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
             {header}
-            {isParticipant ? (
+            {!isParticipant || tab === 'rota' ? (
+              stops.length > 0 ? (
+                <TripRoute stops={stops} showStops />
+              ) : (
+                <ThemedText themeColor="textSecondary" style={styles.centered}>Rota yükleniyor...</ThemedText>
+              )
+            ) : (
               <>
                 <NewPollForm tripId={trip.id} uid={uid} />
                 {polls.map((poll) => (
@@ -274,7 +306,7 @@ export default function TripScreen() {
                   </ThemedText>
                 ) : null}
               </>
-            ) : null}
+            )}
           </ScrollView>
         </SafeAreaView>
       </ThemedView>

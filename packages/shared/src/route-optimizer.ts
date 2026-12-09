@@ -178,3 +178,83 @@ export function optimizeRoute(points: Point[], options: { keepFirst?: boolean } 
     method: exact ? 'kesin' : 'sezgisel',
   };
 }
+
+/** Mekanda ortalama geçirilen süre (dakika), kategoriye göre. */
+export const VISIT_MINUTES: Record<string, number> = {
+  Tarihi: 60,
+  Müze: 90,
+  Park: 45,
+  Manzara: 30,
+  Çarşı: 60,
+  Sokak: 45,
+  Ada: 180,
+  Lezzet: 60,
+};
+export const DEFAULT_VISIT_MINUTES = 45;
+/** Bu mesafeden (kuş uçuşu km) uzun ayaklar yürünmez, toplu taşımayla gidilir sayılır. */
+export const TRANSIT_THRESHOLD_KM = 2;
+/** Şehir içi toplu taşıma ortalama hızı (km/sa) ve durak/aktarma bekleme süresi (dk). */
+export const TRANSIT_SPEED_KMH = 18;
+export const TRANSIT_WAIT_MINUTES = 10;
+
+export type TripStop = { coordinates?: Point | null; category?: string | null };
+
+export type TripLeg = {
+  /** Kuş uçuşu mesafe (km). */
+  km: number;
+  mode: 'yürüyüş' | 'toplu taşıma';
+  minutes: number;
+};
+
+export type TripEstimate = {
+  /** legs[i]: i. duraktan i+1. durağa geçiş; konumu olmayan durak varsa null. */
+  legs: (TripLeg | null)[];
+  walkKm: number;
+  transitKm: number;
+  travelMinutes: number;
+  visitMinutes: number;
+  totalMinutes: number;
+};
+
+export function legEstimate(km: number): TripLeg {
+  if (km > TRANSIT_THRESHOLD_KM) {
+    const minutes = Math.round(((km * WALKING_DETOUR) / TRANSIT_SPEED_KMH) * 60) + TRANSIT_WAIT_MINUTES;
+    return { km, mode: 'toplu taşıma', minutes };
+  }
+  return { km, mode: 'yürüyüş', minutes: walkingMinutes(km) };
+}
+
+/** Verilen sıradaki gezinin tahmini süresi: duraklar arası geçiş + mekanlarda geçen süre. */
+export function estimateTrip(stops: TripStop[]): TripEstimate {
+  const legs: (TripLeg | null)[] = [];
+  let walkKm = 0;
+  let transitKm = 0;
+  let travelMinutes = 0;
+  for (let i = 1; i < stops.length; i++) {
+    const a = stops[i - 1]!.coordinates;
+    const b = stops[i]!.coordinates;
+    if (!a || !b) {
+      legs.push(null);
+      continue;
+    }
+    const leg = legEstimate(haversineKm(a, b));
+    legs.push(leg);
+    travelMinutes += leg.minutes;
+    if (leg.mode === 'yürüyüş') walkKm += leg.km;
+    else transitKm += leg.km;
+  }
+  const visitMinutes = stops.reduce(
+    (sum, stop) => sum + ((stop.category && VISIT_MINUTES[stop.category]) || DEFAULT_VISIT_MINUTES),
+    0,
+  );
+  return { legs, walkKm, transitKm, travelMinutes, visitMinutes, totalMinutes: travelMinutes + visitMinutes };
+}
+
+/** 200 -> "3 sa 20 dk", 45 -> "45 dk", 120 -> "2 sa". */
+export function formatMinutes(minutes: number) {
+  const m = Math.max(0, Math.round(minutes));
+  const hours = Math.floor(m / 60);
+  const rest = m % 60;
+  if (hours === 0) return `${rest} dk`;
+  return rest === 0 ? `${hours} sa` : `${hours} sa ${rest} dk`;
+}

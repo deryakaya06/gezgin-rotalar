@@ -6,10 +6,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   MAX_TRIP_INVITES,
   MAX_TRIP_STOPS,
-  distanceMatrix,
   optimizeRoute,
-  pathLength,
-  walkingMinutes,
   WALKING_DETOUR,
   type Location,
   type UserProfile,
@@ -19,6 +16,7 @@ import {
 import { ThemedCalendar } from '@/components/themed-calendar';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { TripRoute } from '@/components/trip-route';
 import { BackButton } from '@/components/ui/back-button';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -80,12 +78,8 @@ export default function PlanTripScreen() {
     );
   }
 
-  // Koordinatı olan duraklar rotaya girer; olmayanlar sırada kalır ama mesafeye katılmaz.
+  // Koordinatı olan duraklar rotaya girer; olmayanlar sırada kalır ama haritaya ve sıralamaya katılmaz.
   const routed = selected.filter((l) => l.coordinates);
-  const routeKm = useMemo(() => {
-    const points = selected.flatMap((l) => (l.coordinates ? [l.coordinates] : []));
-    return pathLength([...points.keys()], distanceMatrix(points));
-  }, [selected]);
 
   function changeStops(update: (prev: WithId<Location>[]) => WithId<Location>[]) {
     setOptimizeNote('');
@@ -111,7 +105,8 @@ export default function PlanTripScreen() {
     );
     setSelected([...result.order.map((i) => withCoordinates[i]), ...without]);
     const saved = result.originalKm - result.optimizedKm;
-    const km = (value: number) => value.toLocaleString('tr-TR', { maximumFractionDigits: 1 });
+    // Haritadaki özetle aynı ölçek: kuş uçuşu mesafe yürüme katsayısıyla çarpılır.
+    const km = (value: number) => (value * WALKING_DETOUR).toLocaleString('tr-TR', { maximumFractionDigits: 1 });
     setOptimizeNote(
       saved < 0.05
         ? 'Rota zaten en kısa sırada.'
@@ -219,19 +214,12 @@ export default function PlanTripScreen() {
             </Card>
           ))}
 
-          {routed.length >= 2 ? (
-            <Card style={styles.routeCard}>
-              <View style={styles.routeHead}>
-                <Ionicons name="walk-outline" size={20} color={theme.primary} />
-                <ThemedText type="smallBold" style={styles.rowText}>
-                  ≈ {(routeKm * WALKING_DETOUR).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} km yürüyüş · ~
-                  {walkingMinutes(routeKm)} dk
-                </ThemedText>
-              </View>
+          {selected.length > 0 ? (
+            <TripRoute stops={selected}>
               {routed.length >= 3 ? (
                 <>
                   <View style={styles.routeActions}>
-                    <Button title="Rotayı Optimize Et" variant="outline" size="small" onPress={optimize} />
+                    <Button title="En İyi Sıraya Diz" variant="outline" size="small" onPress={optimize} />
                     <Chip label="İlk durak sabit" selected={keepFirst} onPress={() => setKeepFirst((v) => !v)} />
                   </View>
                   {optimizeNote ? (
@@ -239,7 +227,7 @@ export default function PlanTripScreen() {
                   ) : null}
                 </>
               ) : null}
-            </Card>
+            </TripRoute>
           ) : null}
 
           {selected.length < MAX_TRIP_STOPS ? (
@@ -344,7 +332,5 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.7 },
   note: { minHeight: 80, textAlignVertical: 'top' },
   chips: { gap: Spacing.two },
-  routeCard: { gap: Spacing.two },
-  routeHead: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   routeActions: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: Spacing.two },
 });

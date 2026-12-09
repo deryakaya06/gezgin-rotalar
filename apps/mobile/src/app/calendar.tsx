@@ -411,7 +411,7 @@ export default function CalendarScreen() {
                 key={trip.id}
                 onPress={() => router.push({ pathname: '/trip/[id]', params: { id: trip.id } })}
                 accessibilityRole="button"
-                accessibilityHint="Gezi sohbetini ve anketleri açar"
+                accessibilityHint="Gezinin rotasını, sohbetini ve anketlerini açar"
                 style={({ pressed }) => pressed && { opacity: 0.8 }}
               >
               <Card style={styles.trip}>
@@ -451,7 +451,7 @@ export default function CalendarScreen() {
                 <View style={styles.openRow}>
                   <Ionicons name="chatbubbles-outline" size={14} color={theme.primary} />
                   <ThemedText type="caption" style={{ color: theme.primary }}>
-                    Sohbet ve anketler
+                    Rota, sohbet ve anketler
                   </ThemedText>
                 </View>
               </Card>

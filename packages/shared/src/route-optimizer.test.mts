@@ -4,6 +4,8 @@ import { describe, test } from 'node:test';
 
 import {
   distanceMatrix,
+  estimateTrip,
+  formatMinutes,
   haversineKm,
   heldKarp,
   nearestNeighbor,
@@ -115,5 +117,44 @@ describe('optimizeRoute', () => {
   test('tek ve sıfır durak', () => {
     assert.deepEqual(optimizeRoute([GALATA]).order, [0]);
     assert.deepEqual(optimizeRoute([]).order, []);
+  });
+});
+
+describe('estimateTrip', () => {
+  test('yakın duraklar yürünür, ziyaret süreleri kategoriye göre eklenir', () => {
+    const e = estimateTrip([
+      { coordinates: GALATA, category: 'Manzara' },
+      { coordinates: AYASOFYA, category: 'Tarihi' },
+    ]);
+    assert.equal(e.legs.length, 1);
+    assert.equal(e.legs[0]!.mode, 'yürüyüş');
+    assert.equal(e.visitMinutes, 30 + 60);
+    assert.equal(e.travelMinutes, walkingMinutes(haversineKm(GALATA, AYASOFYA)));
+    assert.equal(e.totalMinutes, e.travelMinutes + e.visitMinutes);
+  });
+
+  test('uzak ayak toplu taşıma sayılır ve yürümekten kısa sürer', () => {
+    const KADIKOY = { latitude: 40.9909, longitude: 29.0303 };
+    const SARIYER = { latitude: 41.1667, longitude: 29.05 };
+    const e = estimateTrip([{ coordinates: KADIKOY }, { coordinates: SARIYER }]);
+    assert.equal(e.legs[0]!.mode, 'toplu taşıma');
+    assert.ok(e.legs[0]!.minutes < walkingMinutes(e.legs[0]!.km));
+    assert.equal(e.visitMinutes, 2 * 45);
+  });
+
+  test('konumu olmayan durağın ayağı null olur, süre yine hesaplanır', () => {
+    const e = estimateTrip([{ coordinates: GALATA }, { coordinates: null, category: 'Müze' }]);
+    assert.deepEqual(e.legs, [null]);
+    assert.equal(e.travelMinutes, 0);
+    assert.equal(e.totalMinutes, 45 + 90);
+  });
+});
+
+describe('formatMinutes', () => {
+  test('saat ve dakika', () => {
+    assert.equal(formatMinutes(45), '45 dk');
+    assert.equal(formatMinutes(120), '2 sa');
+    assert.equal(formatMinutes(200), '3 sa 20 dk');
+    assert.equal(formatMinutes(-5), '0 dk');
   });
 });
