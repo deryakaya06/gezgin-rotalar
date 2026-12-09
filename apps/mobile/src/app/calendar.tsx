@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, useColorScheme, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -121,9 +121,23 @@ export default function CalendarScreen() {
     );
   }, [uid]);
 
+  // Bu ekran açıkken yeni bir plan kaydedilirse takvim o planın gününe geçer; yoksa plan
+  // başka bir güne kaydedildiğinde listede görünmez ve kaybolmuş sanılır.
+  const knownTripIds = useRef<Set<string> | null>(null);
   useEffect(() => {
     if (!uid) return;
-    return subscribePlannedTrips(uid, setTripLists, (e) => setError('Planlar yüklenemedi: ' + e.message));
+    knownTripIds.current = null;
+    return subscribePlannedTrips(
+      uid,
+      (lists) => {
+        const known = knownTripIds.current;
+        const added = known ? lists.own.find((trip) => !known.has(trip.id)) : undefined;
+        knownTripIds.current = new Set(lists.own.map((trip) => trip.id));
+        setTripLists(lists);
+        if (added) setPicked(added.date);
+      },
+      (e) => setError('Planlar yüklenemedi: ' + e.message)
+    );
   }, [uid]);
 
   // Kendi planları ve katıldıkları birlikte takvime işlenir.

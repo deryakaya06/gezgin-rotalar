@@ -86,7 +86,7 @@ export type TripLists = {
 
 /**
  * Kullanıcının kendi planlarını, katıldıklarını ve bekleyen davetlerini canlı dinler.
- * Üç sorgu da gelene kadar onData çağrılmaz.
+ * Üç sorgu da gelene (ya da hata verene) kadar onData çağrılmaz.
  */
 export function subscribePlannedTrips(
   uid: string,
@@ -107,7 +107,12 @@ export function subscribePlannedTrips(
         state[key] = snapshot.docs.map((d) => ({ id: d.id, ...(d.data() as PlannedTrip) }));
         emit();
       },
-      onError
+      (error) => {
+        // Bir sorgu başarısız olsa da diğer listeler (ör. kendi planların) gösterilsin.
+        state[key] ??= [];
+        emit();
+        onError(error);
+      }
     );
   const unsubscribers = [
     listen('own', 'userId', '=='),
