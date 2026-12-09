@@ -151,8 +151,8 @@ export default function PlanTripScreen() {
         },
         invitedIds
       );
-      if (router.canGoBack()) router.back();
-      else router.replace('/calendar');
+      // Takvime planın günüyle dönülür; takvim o günü açar ve plan hemen görünür.
+      router.dismissTo({ pathname: '/calendar', params: { date } });
     } catch (e) {
       setError('Plan kaydedilemedi: ' + (e as Error).message);
       setSaving(false);

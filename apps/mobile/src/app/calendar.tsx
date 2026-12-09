@@ -96,9 +96,14 @@ export default function CalendarScreen() {
     key: string;
     byId: Record<string, WithId<CheckIn>[]>;
   } | null>(null);
-  const [picked, setPicked] = useState<string | null>(
-    params.date && /^\d{4}-\d{2}-\d{2}$/.test(params.date) ? params.date : null
-  );
+  const validDate = (value?: string) => (value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null);
+  const [picked, setPicked] = useState<string | null>(validDate(params.date));
+  // Plan kaydedilip takvime dönülünce gelen tarih (date parametresi) seçili gün olur.
+  const [seenDate, setSeenDate] = useState(params.date);
+  if (params.date !== seenDate) {
+    setSeenDate(params.date);
+    if (validDate(params.date)) setPicked(validDate(params.date));
+  }
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
