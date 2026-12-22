@@ -6,6 +6,7 @@ import { collection, getDocs, limit, orderBy, query } from 'firebase/firestore';
 import { COLLECTIONS, type UserProfile, type WithId } from '@repo/shared';
 
 import { FollowButton } from '@/components/follow-button';
+import { LoadError } from '@/components/load-error';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BackButton } from '@/components/ui/back-button';
@@ -24,6 +25,8 @@ export default function LeaderboardScreen() {
   const { blockedIds } = useBlockedUsers();
   const [users, setUsers] = useState<WithId<UserProfile>[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const q = query(
@@ -38,14 +41,16 @@ export default function LeaderboardScreen() {
           ...docItem.data(),
         })) as WithId<UserProfile>[];
         setUsers(items);
+        setLoadFailed(false);
       })
       .catch((error) => {
         console.log('Lider tablosu yüklenemedi:', error.message);
+        setLoadFailed(true);
       })
       .finally(() => {
         setLoading(false);
       });
-  }, []);
+  }, [attempt]);
 
   return (
     <ThemedView style={styles.container}>
@@ -104,9 +109,19 @@ export default function LeaderboardScreen() {
             );
           }}
           ListEmptyComponent={
-            <ThemedText themeColor="textSecondary" style={styles.emptyText}>
-              {loading ? 'Yükleniyor...' : 'Henüz kimse puan kazanmamış.'}
-            </ThemedText>
+            loadFailed && !loading ? (
+              <LoadError
+                what="Lider tablosu"
+                onRetry={() => {
+                  setLoading(true);
+                  setAttempt((n) => n + 1);
+                }}
+              />
+            ) : (
+              <ThemedText themeColor="textSecondary" style={styles.emptyText}>
+                {loading ? 'Yükleniyor...' : 'Henüz kimse puan kazanmamış.'}
+              </ThemedText>
+            )
           }
         />
       </SafeAreaView>

@@ -44,41 +44,54 @@ export async function createCheckIn(
     !lastAwardedAt || Date.now() - lastAwardedAt.getTime() >= windowMs ? POINTS_PER_CHECKIN : 0;
 
   const checkInRef = doc(collection(db, COLLECTIONS.checkIns));
-  const batch = writeBatch(db);
 
-  batch.set(checkInRef, {
-    userId: uid,
-    locationId: location.id,
-    locationName: location.name,
-    note,
-    points,
-    createdAt: serverTimestamp(),
-    ...(photoUrl ? { photoUrl } : {}),
-    ...(tags?.userIds.length ? { taggedUserIds: tags.userIds } : {}),
-  });
-  batch.update(doc(db, COLLECTIONS.users, uid), {
-    totalPoints: increment(points),
-    visitCount: increment(1),
-    lastCheckInId: checkInRef.id,
-  });
-  if (points > 0) {
-    batch.set(visitRef, { lastAwardedAt: serverTimestamp(), checkInId: checkInRef.id });
-  }
-
-  for (const taggedId of tags?.userIds ?? []) {
-    batch.set(doc(db, COLLECTIONS.users, taggedId, 'notifications', `tag_${checkInRef.id}`), {
-      type: 'tag',
-      actorId: uid,
-      actorName: tags!.actorName,
-      targetId: checkInRef.id,
-      targetName: location.name,
-      read: false,
+  function buildBatch(points: number) {
+    const batch = writeBatch(db);
+    batch.set(checkInRef, {
+      userId: uid,
+      locationId: location.id,
+      locationName: location.name,
+      note,
+      points,
       createdAt: serverTimestamp(),
+      ...(photoUrl ? { photoUrl } : {}),
+      ...(tags?.userIds.length ? { taggedUserIds: tags.userIds } : {}),
     });
+    batch.update(doc(db, COLLECTIONS.users, uid), {
+      totalPoints: increment(points),
+      visitCount: increment(1),
+      lastCheckInId: checkInRef.id,
+    });
+    if (points > 0) {
+      batch.set(visitRef, { lastAwardedAt: serverTimestamp(), checkInId: checkInRef.id });
+    }
+    for (const taggedId of tags?.userIds ?? []) {
+      batch.set(doc(db, COLLECTIONS.users, taggedId, 'notifications', `tag_${checkInRef.id}`), {
+        type: 'tag',
+        actorId: uid,
+        actorName: tags!.actorName,
+        targetId: checkInRef.id,
+        targetName: location.name,
+        read: false,
+        createdAt: serverTimestamp(),
+      });
+    }
+    return batch;
   }
 
-  await batch.commit();
-  return points;
+  try {
+    await buildBatch(points).commit();
+    return points;
+  } catch (error) {
+    // Puan cihaz saatine göre hesaplanır, kural ise sunucu saatine bakar. Saati ileri olan
+    // cihazda 24 saat dolmamışken puan istenir ve batch reddedilir; check-in kaybolmasın
+    // diye puansız olarak bir kez daha gönderilir.
+    if (points > 0 && (error as { code?: string }).code === 'permission-denied') {
+      await buildBatch(0).commit();
+      return 0;
+    }
+    throw error;
+  }
 }
 
 /**

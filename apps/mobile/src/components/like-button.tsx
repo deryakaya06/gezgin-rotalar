@@ -28,6 +28,12 @@ export function LikeButton({ checkInId, initialCount }: { checkInId: string; ini
   const [liked, setLiked] = useState(false);
   const [count, setCount] = useState(initialCount);
   const [busy, setBusy] = useState(false);
+  // Sunucudan yeni sayı gelince (akış yenilendi, detayda beğenildi) gösterilen sayı eşitlenir.
+  const [syncedCount, setSyncedCount] = useState(initialCount);
+  if (initialCount !== syncedCount && !busy) {
+    setSyncedCount(initialCount);
+    setCount(initialCount);
+  }
   // Beğeni durumu okunana kadar dokunuş beklemeye alınır; okuma başarısız olsa da düğme kilitlenmez.
   const loaded = useRef(false);
   const scale = useSharedValue(1);
@@ -49,7 +55,8 @@ export function LikeButton({ checkInId, initialCount }: { checkInId: string; ini
     return () => {
       cancelled = true;
     };
-  }, [user, checkInId]);
+    // initialCount: sayı değiştiyse kalbin durumu da yeniden okunur.
+  }, [user, checkInId, initialCount]);
 
   function toggle() {
     if (!user || busy || !loaded.current) return;

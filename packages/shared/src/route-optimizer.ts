@@ -224,15 +224,21 @@ export function legEstimate(km: number): TripLeg {
   return { km, mode: 'yürüyüş', minutes: walkingMinutes(km) };
 }
 
-/** Verilen sıradaki gezinin tahmini süresi: duraklar arası geçiş + mekanlarda geçen süre. */
+/**
+ * Verilen sıradaki gezinin tahmini süresi: duraklar arası geçiş + mekanlarda geçen süre.
+ * Konumu olmayan durağın ayağı null'dur; ondan sonraki konumlu durağa geçiş, konumu bilinen
+ * bir önceki duraktan hesaplanır (haritadaki çizgiyle aynı: A, X, B → A'dan B'ye).
+ */
 export function estimateTrip(stops: TripStop[]): TripEstimate {
   const legs: (TripLeg | null)[] = [];
   let walkKm = 0;
   let transitKm = 0;
   let travelMinutes = 0;
+  let previous = stops[0]?.coordinates ?? null;
   for (let i = 1; i < stops.length; i++) {
-    const a = stops[i - 1]!.coordinates;
+    const a = previous;
     const b = stops[i]!.coordinates;
+    if (b) previous = b;
     if (!a || !b) {
       legs.push(null);
       continue;

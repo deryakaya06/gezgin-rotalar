@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import {
   collection,
+  limit,
   onSnapshot,
   orderBy,
   query,
@@ -13,6 +14,7 @@ import { COLLECTIONS, type CheckIn, type WithId } from '@repo/shared';
 
 import { CheckInPhoto } from '@/components/check-in-photo';
 import { DeleteCheckInButton } from '@/components/delete-check-in-button';
+import { LoadError } from '@/components/load-error';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui/button';
@@ -25,12 +27,19 @@ import { db } from '@/firebase';
 import { useTheme } from '@/hooks/use-theme';
 import { formatDate } from '@/utils/format';
 
+/** Geçmiş 50'şer yüklenir; bütün geçmişi tek seferde canlı dinlemek büyüdükçe pahalılaşır. */
+const PAGE_SIZE = 50;
+
 export default function RoutesScreen() {
   const { user } = useAuth();
   const theme = useTheme();
   const router = useRouter();
   const [checkIns, setCheckIns] = useState<WithId<CheckIn>[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [pageCount, setPageCount] = useState(1);
+  const [attempt, setAttempt] = useState(0);
+  const max = pageCount * PAGE_SIZE;
 
   useEffect(() => {
     if (!user) return;
@@ -38,7 +47,8 @@ export default function RoutesScreen() {
     const q = query(
       collection(db, COLLECTIONS.checkIns),
       where('userId', '==', user.uid),
-      orderBy('createdAt', 'desc')
+      orderBy('createdAt', 'desc'),
+      limit(max)
     );
 
     return onSnapshot(
@@ -49,14 +59,16 @@ export default function RoutesScreen() {
           ...docItem.data(),
         })) as WithId<CheckIn>[];
         setCheckIns(items);
+        setLoadFailed(false);
         setLoading(false);
       },
       (error) => {
         console.log('Check-in\'ler dinlenemedi:', error.message);
+        setLoadFailed(true);
         setLoading(false);
       }
     );
-  }, [user]);
+  }, [user, max, attempt]);
 
   return (
     <ThemedView style={styles.container}>
@@ -110,12 +122,32 @@ export default function RoutesScreen() {
               </Card>
             </FadeInItem>
           )}
+          ListFooterComponent={
+            checkIns.length >= max ? (
+              <Button
+                title="Daha eski check-in'leri göster"
+                variant="outline"
+                size="small"
+                onPress={() => setPageCount((n) => n + 1)}
+              />
+            ) : undefined
+          }
           ListEmptyComponent={
-            <ThemedText themeColor="textSecondary" style={styles.emptyText}>
-              {loading
-                ? 'Yükleniyor...'
-                : "Henüz bir check-in yapmadın. Keşfet sekmesinden bir mekan seçip ilk check-in'ini yap!"}
-            </ThemedText>
+            loadFailed && !loading ? (
+              <LoadError
+                what="Check-in'lerin"
+                onRetry={() => {
+                  setLoading(true);
+                  setAttempt((n) => n + 1);
+                }}
+              />
+            ) : (
+              <ThemedText themeColor="textSecondary" style={styles.emptyText}>
+                {loading
+                  ? 'Yükleniyor...'
+                  : "Henüz bir check-in yapmadın. Keşfet sekmesinden bir mekan seçip ilk check-in'ini yap!"}
+              </ThemedText>
+            )
           }
         />
       </SafeAreaView>

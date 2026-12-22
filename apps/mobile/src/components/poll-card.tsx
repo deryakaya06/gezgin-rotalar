@@ -29,11 +29,23 @@ export function PollCard({
 }) {
   const theme = useTheme();
   const [myVote, setMyVote] = useState<number | null>(null);
+  // Oy durumu okunmadan şıklar kilitli: aksi hâlde var olan oy kaydına yeniden yazılıp reddedilir.
+  const [voteLoaded, setVoteLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(
-    () => subscribeMyVote(tripId, poll.id, uid, setMyVote, (e) => setError('Oyun okunamadı: ' + e.message)),
+    () =>
+      subscribeMyVote(
+        tripId,
+        poll.id,
+        uid,
+        (vote) => {
+          setMyVote(vote);
+          setVoteLoaded(true);
+        },
+        (e) => setError('Oyun okunamadı: ' + e.message)
+      ),
     [tripId, poll.id, uid]
   );
 
@@ -41,7 +53,7 @@ export function PollCard({
   const leader = Math.max(...poll.counts);
 
   async function choose(option: number) {
-    if (busy) return;
+    if (busy || !voteLoaded) return;
     setBusy(true);
     setError('');
     try {
@@ -80,7 +92,7 @@ export function PollCard({
           <Pressable
             key={option}
             onPress={() => choose(index)}
-            disabled={busy}
+            disabled={busy || !voteLoaded}
             accessibilityRole="button"
             accessibilityState={{ selected: mine }}
             accessibilityLabel={`${option}: ${count} oy, yüzde ${Math.round(share * 100)}${mine ? ', senin oyun' : ''}`}

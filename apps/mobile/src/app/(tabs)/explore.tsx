@@ -8,6 +8,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 
+import { LoadError } from '@/components/load-error';
 import { LocationMap } from '@/components/location-map';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -59,16 +60,29 @@ export default function ExploreScreen() {
       });
   }, [recommender, user, dismissedIds]);
 
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
     fetchLocations()
-      .then(setLocations)
+      .then((items) => {
+        setLocations(items);
+        setLoadFailed(false);
+      })
       .catch((error) => {
         console.log('Mekanlar yüklenemedi:', error.message);
+        setLoadFailed(true);
       })
       .finally(() => {
         setLoading(false);
       });
-  }, []);
+  }, [attempt]);
+
+  function retry() {
+    setLoading(true);
+    setLoadFailed(false);
+    setAttempt((n) => n + 1);
+  }
 
   const visible = filterLocations(locations, { search, filter, district });
   const districts = districtsOf(locations);
@@ -266,11 +280,13 @@ export default function ExploreScreen() {
               </FadeInItem>
             )}
             ListEmptyComponent={
-              !loading ? (
+              loading ? undefined : loadFailed ? (
+                <LoadError what="Mekanlar" onRetry={retry} />
+              ) : (
                 <ThemedText themeColor="textSecondary" style={styles.emptyText}>
                   Bu filtrelere uyan mekan bulunamadı.
                 </ThemedText>
-              ) : undefined
+              )
             }
           />
         )}

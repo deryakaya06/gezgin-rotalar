@@ -635,6 +635,11 @@ export function buildTrainingExamples(
   const negativesPerPositive = options.negativesPerPositive ?? 4;
   const random = seededRandom(options.seed ?? 7);
 
+  // Silinmiş mekanlara ait etkileşimler modelde karşılığı olmadığı için baştan elenir
+  // (aksi hâlde hedefin özellikleri bulunamaz ve eğitim çöker).
+  const known = new Set(items.map((item) => item.id));
+  interactions = interactions.filter((i) => known.has(i.locationId));
+
   const byUser = new Map<string, Interaction[]>();
   for (const i of interactions) byUser.set(i.userId, [...(byUser.get(i.userId) ?? []), i]);
 
@@ -663,11 +668,14 @@ export function buildTrainingExamples(
       const parts = new Map(
         recommendLocations(model, userId, { includeVisited: true, limit: items.length }).map((r) => [r.id, r.parts])
       );
-      examples.push({ features: parts.get(target)!, label: 1 });
+      const positive = parts.get(target);
+      if (!positive) continue;
+      examples.push({ features: positive, label: 1 });
       const candidates = items.filter((item) => !visited.has(item.id));
       for (let k = 0; k < negativesPerPositive && candidates.length > 0; k++) {
         const [negative] = candidates.splice(Math.floor(random() * candidates.length), 1);
-        examples.push({ features: parts.get(negative!.id)!, label: 0 });
+        const features = negative && parts.get(negative.id);
+        if (features) examples.push({ features, label: 0 });
       }
     }
   }

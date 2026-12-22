@@ -28,5 +28,10 @@ export async function inviteToPlace(
     )
   );
   const sent = results.filter((r) => r.status === 'fulfilled').length;
-  return { sent, failed: results.length - sent };
+  // Kural aynı gün aynı kişiye ikinci daveti reddeder (permission-denied). Başkasının
+  // bildirimleri okunamadığı için tekrarı kesin bilemeyiz; ağ hatalarını ayrı sayarız.
+  const duplicate = results.filter(
+    (r) => r.status === 'rejected' && (r.reason as { code?: string })?.code === 'permission-denied'
+  ).length;
+  return { sent, duplicate, failed: results.length - sent - duplicate };
 }

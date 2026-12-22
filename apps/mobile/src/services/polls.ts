@@ -86,5 +86,16 @@ export async function toggleVote(
   option: number
 ) {
   if (current !== null) await changeVote(tripId, pollId, uid, current, false);
-  if (current !== option) await changeVote(tripId, pollId, uid, option, true);
+  if (current === option) return;
+  try {
+    await changeVote(tripId, pollId, uid, option, true);
+  } catch (error) {
+    // Taşımanın ikinci adımı başarısız olduysa eski oy geri yazılır; oy kaybolmaz.
+    if (current !== null) {
+      await changeVote(tripId, pollId, uid, current, true).catch((e: Error) =>
+        console.log('Eski oy geri yazılamadı:', e.message)
+      );
+    }
+    throw error;
+  }
 }

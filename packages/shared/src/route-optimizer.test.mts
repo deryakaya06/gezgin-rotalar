@@ -148,6 +148,14 @@ describe('estimateTrip', () => {
     assert.equal(e.travelMinutes, 0);
     assert.equal(e.totalMinutes, 45 + 90);
   });
+
+  test('aradaki konumsuz durak atlanır, geçiş bir önceki konumlu duraktan hesaplanır', () => {
+    const direct = estimateTrip([{ coordinates: GALATA }, { coordinates: AYASOFYA }]);
+    const withGap = estimateTrip([{ coordinates: GALATA }, { coordinates: null }, { coordinates: AYASOFYA }]);
+    assert.equal(withGap.legs[0], null);
+    assert.deepEqual(withGap.legs[1], direct.legs[0]);
+    assert.equal(withGap.travelMinutes, direct.travelMinutes);
+  });
 });
 
 describe('formatMinutes', () => {

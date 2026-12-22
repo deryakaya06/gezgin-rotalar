@@ -16,6 +16,10 @@ import { COLLECTIONS } from '@repo/shared';
 
 import { db } from '@/firebase';
 
+let deletionInProgress = false;
+/** Hesap silinirken profil kasıtlı olarak yok; eksik profili onaran kod (context/auth) beklemeli. */
+export const isAccountDeletionInProgress = () => deletionInProgress;
+
 /** Firestore bir batch'te en fazla 500 işlem kabul eder; payı bırakıyoruz. */
 const BATCH_LIMIT = 400;
 
@@ -61,6 +65,15 @@ export const DELETION_STEPS: Record<DeletionStep, string> = {
  * bırakılan beğeni sayıları ve başkalarının bildirimlerindeki ad (gizlilik politikasında yazar).
  */
 export async function deleteAccount(user: User, password: string, onStep: (step: DeletionStep) => void) {
+  deletionInProgress = true;
+  try {
+    await runDeletion(user, password, onStep);
+  } finally {
+    deletionInProgress = false;
+  }
+}
+
+async function runDeletion(user: User, password: string, onStep: (step: DeletionStep) => void) {
   const uid = user.uid;
 
   // Firebase hesabı silmek için yakın zamanda giriş ister; şifre burada doğrulanır.

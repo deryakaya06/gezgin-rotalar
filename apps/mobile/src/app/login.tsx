@@ -59,9 +59,11 @@ export default function LoginScreen() {
 
       setSubmitting(true);
       createUserWithEmailAndPassword(auth, email.trim(), password)
-        .then((userCredential) =>
-          createUserProfile(userCredential.user.uid, { displayName: name, accountType })
-        )
+        .then((userCredential) => {
+          const write = () => createUserProfile(userCredential.user.uid, { displayName: name, accountType });
+          // Ağ anlık kesildiyse bir kez daha denenir; yine olmazsa context/auth eksik profili onarır.
+          return write().catch(() => write());
+        })
         .then(() => {
           router.replace('/welcome');
         })

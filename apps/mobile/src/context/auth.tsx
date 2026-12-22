@@ -4,7 +4,19 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { COLLECTIONS, type UserProfile } from '@repo/shared';
 
 import { auth, db } from '@/firebase';
-import { migrateLegacyProfile, syncSearchName } from '@/services/users';
+import { isAccountDeletionInProgress } from '@/services/account';
+import {
+  createUserProfile,
+  fallbackDisplayName,
+  migrateLegacyProfile,
+  syncSearchName,
+} from '@/services/users';
+
+/**
+ * Kayıtta profil, hesap açıldıktan hemen sonra yazılır. Bu süre içinde gelmezse (ör. ağ
+ * kesildi) profil burada onarılır; yoksa kullanıcı profilsiz hesapla içeride takılı kalırdı.
+ */
+const PROFILE_RECOVERY_MS = 5000;
 
 type AuthState = {
   user: User | null;
@@ -38,22 +50,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!user) return;
 
     let migrating = false;
+    let recoveryTimer: ReturnType<typeof setTimeout> | undefined;
+    const currentUser = user;
     // Arama alanı bu oturumda yalnızca bir kez denenir. Reddedilen bir yazma dinleyiciyi
     // yeniden tetiklediği için her bildirimde denemek sonsuz döngüye yol açıyordu.
     let searchNameSynced = false;
-    return onSnapshot(
+    const unsubscribe = onSnapshot(
       doc(db, COLLECTIONS.users, user.uid),
       (snapshot) => {
         if (!snapshot.exists()) {
           setProfileState({ uid: user.uid, data: null });
+          if (!recoveryTimer && !isAccountDeletionInProgress()) {
+            recoveryTimer = setTimeout(() => {
+              if (isAccountDeletionInProgress()) return;
+              createUserProfile(currentUser.uid, {
+                displayName: fallbackDisplayName(currentUser.email),
+                accountType: 'friends',
+              }).catch((error) => console.log('Eksik profil oluşturulamadı:', error.message));
+            }, PROFILE_RECOVERY_MS);
+          }
           return;
         }
+        clearTimeout(recoveryTimer);
+        recoveryTimer = undefined;
         const data = snapshot.data();
         if (data.totalPoints === undefined) {
           if (!migrating) {
             migrating = true;
             migrateLegacyProfile(user.uid, user.email, data).catch((error) => {
               console.log('Profil taşınamadı:', error.message);
+              // Bir sonraki profil değişikliğinde yeniden denenebilsin.
+              migrating = false;
             });
           }
           return;
@@ -71,6 +98,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         console.log('Profil dinlenemedi:', error.message);
       }
     );
+    return () => {
+      clearTimeout(recoveryTimer);
+      unsubscribe();
+    };
   }, [user]);
 
   return (

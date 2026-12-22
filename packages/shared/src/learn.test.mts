@@ -112,6 +112,17 @@ describe('eğitim kümesi', () => {
     assert.ok(fair.length <= all.length);
     assert.ok(fair.length > 0);
   });
+
+  test('silinmiş mekanın etkileşimleri eğitimi çökertmez', () => {
+    const { items, interactions } = tasteWorld();
+    // Admin bir mekanı silmiş: etkileşimler duruyor, mekan listede yok.
+    const deleted = interactions[0]!.locationId;
+    const remaining = items.filter((item) => item.id !== deleted);
+    const examples = buildTrainingExamples(interactions, remaining, { now: NOW });
+    assert.ok(examples.length > 0);
+    assert.ok(examples.every((e) => e.features !== undefined));
+    assert.doesNotThrow(() => learnSignalWeights(interactions, remaining, { now: NOW }));
+  });
 });
 
 describe('öğrenilen ağırlıklar', () => {

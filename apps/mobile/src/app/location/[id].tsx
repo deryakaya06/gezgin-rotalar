@@ -137,18 +137,23 @@ export default function LocationDetailScreen() {
     if (!user || !profile || !location || inviteIds.length === 0) return;
     setInviting(true);
     try {
-      const { sent, failed } = await inviteToPlace(
+      const { sent, duplicate, failed } = await inviteToPlace(
         user.uid,
         profile.displayName,
         { id: location.id, name: location.name },
         inviteIds
       );
       setInviteMessage(
-        failed === 0
-          ? `${sent} kişiye "Buraya gidelim" daveti gönderildi.`
-          : `${sent} kişiye gönderildi. ${failed} kişiye bugün bu mekan için zaten davet göndermiştin.`
+        [
+          sent ? `${sent} kişiye "Buraya gidelim" daveti gönderildi.` : '',
+          duplicate ? `${duplicate} kişiye gönderilemedi; bugün bu mekan için zaten davet göndermiş olabilirsin.` : '',
+          failed ? `${failed} kişiye bağlantı sorunu yüzünden gönderilemedi, tekrar dene.` : '',
+        ]
+          .filter(Boolean)
+          .join(' ')
       );
-      setInviteIds([]);
+      // Ağ hatası alanlar seçili kalır; tekrar denenebilir.
+      if (!failed) setInviteIds([]);
     } catch (error: any) {
       setInviteMessage('Davet gönderilemedi: ' + error.message);
     } finally {

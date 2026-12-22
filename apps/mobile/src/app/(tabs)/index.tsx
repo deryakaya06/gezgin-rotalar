@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -72,7 +72,12 @@ export default function HomeScreen() {
 
   // Sunucu sorgusunu etkileyen her şey tek anahtarda: sekme, takip listesi, kişi ve zaman aralığı.
   // Takip listesi henüz gelmediyse (null) anahtar ayrıdır; geldiğinde değişir ve yükleme yeniden çalışır.
-  const personId = mode === 'takip' ? (options?.personId ?? null) : null;
+  // Filtredeki kişi takipten çıkarıldıysa filtre kendiliğinden kalkar (çipi de artık görünmez).
+  const chosenPerson = options?.personId ?? null;
+  const personId =
+    mode === 'takip' && chosenPerson && (followingIds === null || followingIds.includes(chosenPerson))
+      ? chosenPerson
+      : null;
   const queryUserIds = personId ? [personId] : (followingIds ?? []);
   const followingKey =
     mode === 'takip' ? (followingIds === null ? '__bekleniyor__' : queryUserIds.join(',')) : 'kesfet';
@@ -80,11 +85,17 @@ export default function HomeScreen() {
   const filtered = options ? activeOptionCount(options) > 0 : false;
   const optionsReady = options !== null;
 
+  // Yalnızca en son başlatılan yükleme sonucunu yazar; ör. yenileme sürerken sekme
+  // değişirse geç gelen eski sekmenin sonucu yeni listenin üzerine yazılmaz.
+  const latestLoad = useRef<{ cancelled: boolean } | null>(null);
+
   const load = useCallback(
     (signal: { cancelled: boolean }, pull = false) => {
       if (!uid || !optionsReady) return;
       // Keşfet takip listesine ihtiyaç duymaz; Takip Edilenler liste gelene kadar bekler.
       if (mode === 'takip' && followingIds === null) return;
+      if (latestLoad.current) latestLoad.current.cancelled = true;
+      latestLoad.current = signal;
       if (pull) setRefreshing(true);
       fetchFeed(mode, queryUserIds, {
         size: filtered ? FILTERED_FEED_SIZE : FEED_SIZE,
