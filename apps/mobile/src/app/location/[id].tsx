@@ -26,6 +26,7 @@ import { LocationMap } from '@/components/location-map';
 import { PhotoPicker } from '@/components/photo-picker';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { WeatherCard } from '@/components/weather-card';
 import { BackButton } from '@/components/ui/back-button';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -310,6 +311,7 @@ export default function LocationDetailScreen() {
 
             {coordinates ? (
               <>
+                <WeatherCard coordinates={coordinates} />
                 <LocationMap
                   locations={[location]}
                   interactive={false}
