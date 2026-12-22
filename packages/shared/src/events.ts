@@ -88,7 +88,8 @@ export function districtOf(venue: string): string | undefined {
   );
 }
 
-const cells = (row: string) => [...row.matchAll(/<td([^>]*)>([\s\S]*?)<\/td>/g)].map((m) => ({ attrs: m[1], html: m[2] }));
+const cells = (row: string) =>
+  [...row.matchAll(/<td([^>]*)>([\s\S]*?)<\/td>/g)].map((m) => ({ attrs: m[1] ?? '', html: m[2] ?? '' }));
 
 /**
  * Şehir Tiyatroları'nın aylık takvim tablosu: sütunlar sahneler, satırlar gün + seans saati.
@@ -102,13 +103,13 @@ export function parseCityTheatreProgram(html: string, baseUrl = 'https://sehirti
 
   const events: CultureEvent[] = [];
   let date = '';
-  for (const [, row] of body.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)) {
-    let list = cells(row);
+  for (const match of body.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)) {
+    let list = cells(match[1] ?? '');
     if (list[0]?.attrs.includes('yn_calendar_day')) {
       const day = Number(htmlText(list[0].html));
       // "Aralık 2026 Çarşamba"
       const [monthName, year] = htmlText(list[1]?.html ?? '').toLocaleLowerCase('tr').split(' ');
-      const month = MONTHS.indexOf(monthName) + 1;
+      const month = MONTHS.indexOf(monthName ?? '') + 1;
       date = month > 0 && day > 0 && Number(year) > 0 ? `${year}-${pad(month)}-${pad(day)}` : '';
       list = list.slice(2);
     }
@@ -117,10 +118,10 @@ export function parseCityTheatreProgram(html: string, baseUrl = 'https://sehirti
 
     list.slice(1).forEach((cell, index) => {
       const link = cell.html.match(/<a[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/);
-      const title = link ? htmlText(link[2]).replace(/-ibb$/i, '').trim() : '';
+      const title = link ? htmlText(link[2] ?? '').replace(/-ibb$/i, '').trim() : '';
       const venue = stages[index];
       if (!title || !venue) return;
-      const path = link![1];
+      const path = link?.[1] ?? '';
       events.push({
         id: `st-${date}-${time}-${index}`,
         kind: 'tiyatro',
