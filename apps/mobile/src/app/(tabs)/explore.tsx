@@ -183,24 +183,45 @@ export default function ExploreScreen() {
         </ScrollView>
       )}
 
-      <Pressable
-        onPress={() => router.push('/scan')}
-        accessibilityRole="button"
-        style={({ pressed }) => [
-          styles.eventsBanner,
-          { backgroundColor: theme.primarySoft },
-          pressed && { opacity: 0.8 },
-        ]}
-      >
-        <Ionicons name="qr-code-outline" size={22} color={theme.primary} />
-        <View style={styles.eventsText}>
-          <ThemedText type="smallBold">QR ile check-in</ThemedText>
-          <ThemedText type="caption" themeColor="textSecondary">
-            Mekanın girişindeki kodu okut, tek dokunuşla check-in yap
-          </ThemedText>
-        </View>
-        <Ionicons name="chevron-forward" size={18} color={theme.textSecondary} />
-      </Pressable>
+      <View style={styles.tiles}>
+        {(
+          [
+            {
+              href: '/surprise',
+              icon: 'sparkles',
+              title: 'Sürpriz Rota',
+              body: 'Zevkine ve havaya göre bugünün rotası',
+              tint: theme.highlight,
+              background: theme.highlightSoft,
+            },
+            {
+              href: '/scan',
+              icon: 'qr-code-outline',
+              title: 'QR ile check-in',
+              body: 'Mekanın kodunu okut, tek dokunuş',
+              tint: theme.primary,
+              background: theme.primarySoft,
+            },
+          ] as const
+        ).map((tile) => (
+          <Pressable
+            key={tile.href}
+            onPress={() => router.push(tile.href)}
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              styles.tile,
+              { backgroundColor: tile.background },
+              pressed && { opacity: 0.8 },
+            ]}
+          >
+            <Ionicons name={tile.icon} size={22} color={tile.tint} />
+            <ThemedText type="smallBold">{tile.title}</ThemedText>
+            <ThemedText type="caption" themeColor="textSecondary">
+              {tile.body}
+            </ThemedText>
+          </Pressable>
+        ))}
+      </View>
 
       <Pressable
         onPress={() => router.push('/events')}
@@ -338,6 +359,8 @@ const styles = StyleSheet.create({
     borderRadius: Radius.medium,
   },
   eventsText: { flex: 1 },
+  tiles: { flexDirection: 'row', gap: Spacing.three },
+  tile: { flex: 1, gap: Spacing.one, padding: Spacing.three, borderRadius: Radius.medium },
   container: { flex: 1 },
   safeArea: { ...ContentColumn, flex: 1, paddingHorizontal: Spacing.four, paddingTop: Spacing.four },
   header: { gap: Spacing.three, marginBottom: Spacing.three },

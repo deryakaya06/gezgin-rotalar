@@ -121,6 +121,17 @@ export default function RecommendationsScreen() {
         <ScrollView contentContainerStyle={styles.content}>
           <BackButton />
           <ThemedText type="subtitle">Sana Özel Öneriler</ThemedText>
+          <Pressable
+            onPress={() => router.push('/surprise')}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.surprise, { backgroundColor: theme.highlightSoft }, pressed && styles.pressed]}
+          >
+            <Ionicons name="sparkles" size={18} color={theme.highlight} />
+            <ThemedText type="smallBold" style={{ flex: 1 }}>
+              Bu önerilerden bugün için bir Sürpriz Rota kur
+            </ThemedText>
+            <Ionicons name="chevron-forward" size={16} color={theme.textSecondary} />
+          </Pressable>
           <ThemedText type="small" themeColor="textSecondary">
             {data
               ? `Öneri modeli cihazında son ${data.interactions.length} check-in ile eğitildi. ` +
@@ -299,6 +310,13 @@ const styles = StyleSheet.create({
     gap: Spacing.three,
   },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  surprise: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    padding: Spacing.three,
+    borderRadius: Radius.medium,
+  },
   card: { gap: Spacing.one },
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, marginBottom: Spacing.one },
   cardTitle: { flex: 1 },

@@ -86,6 +86,7 @@ function RootNavigator() {
           <Stack.Screen name="plan-trip" />
           <Stack.Screen name="events" />
           <Stack.Screen name="scan" />
+          <Stack.Screen name="surprise" />
           <Stack.Screen name="suggestions" />
           <Stack.Screen name="suggest-location" />
           <Stack.Screen name="notifications" />

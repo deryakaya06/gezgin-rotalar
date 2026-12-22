@@ -70,7 +70,8 @@ export default function PlanTripScreen() {
   const theme = useTheme();
   const { scrollRef, inputProps } = useScrollToInput();
   const router = useRouter();
-  const params = useLocalSearchParams<{ date?: string }>();
+  // stops: Sürpriz Rota'dan gelen durak id'leri (virgülle), sırasıyla seçili gelir.
+  const params = useLocalSearchParams<{ date?: string; stops?: string }>();
   const [today] = useState(() => dayKey(new Date()));
   const [date, setDate] = useState(params.date && params.date >= today ? params.date : today);
   const [title, setTitle] = useState('');
@@ -85,11 +86,22 @@ export default function PlanTripScreen() {
   const [keepFirst, setKeepFirst] = useState(false);
   const [optimizeNote, setOptimizeNote] = useState('');
 
+  const initialStops = params.stops;
   useEffect(() => {
     fetchLocations()
-      .then(setLocations)
+      .then((list) => {
+        setLocations(list);
+        if (initialStops) {
+          const byId = new Map(list.map((l) => [l.id, l]));
+          const picked = initialStops.split(',').flatMap((id) => byId.get(id) ?? []);
+          if (picked.length) {
+            setSelected(picked.slice(0, MAX_TRIP_STOPS));
+            setTitle((prev) => prev || 'Sürpriz Rota');
+          }
+        }
+      })
       .catch((e: Error) => setError('Mekanlar yüklenemedi: ' + e.message));
-  }, []);
+  }, [initialStops]);
 
   const uid = user?.uid;
   useEffect(() => {

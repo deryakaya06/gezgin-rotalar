@@ -264,3 +264,132 @@ export function formatMinutes(minutes: number) {
   if (hours === 0) return `${rest} dk`;
   return rest === 0 ? `${hours} sa` : `${hours} sa ${rest} dk`;
 }
+
+// ---------------------------------------------------------------- Sürpriz Rota
+
+/**
+ * Sürpriz Rota: kişisel öneri puanlarından (recommend.ts) yola çıkıp yürünebilir, çeşitli ve
+ * havaya uygun 3–4 duraklı bir gezi kurar.
+ *
+ *  1. Puan ayarı: hava kötüyse kapalı mekanlar öne çıkar; yeterli kapalı aday varsa açık hava
+ *     mekanları (park, ada, manzara, sokak) hiç seçilmez, yoksa puanları düşürülür.
+ *  2. Başlangıç: en iyi adaylar arasından puanla orantılı rastgele seçilir (her istekte başka
+ *     bir sürpriz; aynı tohumla aynı sonuç, testler için).
+ *  3. Diğer duraklar: puan − uzaklık cezası − aynı kategori cezası en yüksek olan, rotaya en fazla
+ *     maxLegKm uzaklıktaki aday (yoksa sınır gevşetilir).
+ *  4. Sıra: optimizeRoute ile en kısa yürüme sırası.
+ */
+export type SurpriseCandidate = {
+  id: string;
+  category?: string;
+  district?: string;
+  coordinates?: Point | null;
+  /** Öneri puanı, 0–1. */
+  score: number;
+};
+
+export type SurpriseOptions = {
+  /** Durak sayısı (varsayılan 3). */
+  stops?: number;
+  /** Yağış, kar, fırtına gibi dışarıda gezmeye uygun olmayan hava. */
+  badWeather?: boolean;
+  /** Rastgele seçimin tohumu; her "başka bir sürpriz" isteğinde değişir. */
+  seed?: number;
+  /** Bir durağın rotadaki en yakın durağa uzaklığı için üst sınır (km, kuş uçuşu). */
+  maxLegKm?: number;
+  /** Başlangıç durağının seçileceği en iyi aday sayısı. */
+  anchorPool?: number;
+};
+
+export type SurpriseRoute = {
+  /** Gezi sırasına göre durak id'leri. */
+  ids: string[];
+  estimate: TripEstimate;
+  /** Hava yüzünden puanlar ayarlandı mı. */
+  weatherAdjusted: boolean;
+};
+
+/** Hava kötüyken tercih edilen kapalı mekan kategorileri. */
+export const INDOOR_CATEGORIES = ['Müze', 'Çarşı', 'Lezzet'];
+/** Hava kötüyken geri düşen açık hava kategorileri. */
+export const OUTDOOR_CATEGORIES = ['Park', 'Ada', 'Manzara', 'Sokak'];
+
+const DISTANCE_PENALTY_PER_KM = 0.08;
+const SAME_CATEGORY_FACTOR = 0.6;
+
+/** Küçük, tohumlanabilir rastgele sayı üreteci (mulberry32). */
+export function seededRandom(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function weatherAdjustedScore(candidate: SurpriseCandidate, badWeather: boolean) {
+  if (!badWeather) return candidate.score;
+  if (candidate.category && INDOOR_CATEGORIES.includes(candidate.category)) return candidate.score * 1.3;
+  if (candidate.category && OUTDOOR_CATEGORIES.includes(candidate.category)) return candidate.score * 0.4;
+  return candidate.score;
+}
+
+export function surpriseRoute(candidates: SurpriseCandidate[], options: SurpriseOptions = {}): SurpriseRoute | null {
+  const stops = options.stops ?? 3;
+  const badWeather = !!options.badWeather;
+  const maxLegKm = options.maxLegKm ?? 3;
+  const random = seededRandom(options.seed ?? Date.now());
+
+  const located = candidates.filter((c): c is SurpriseCandidate & { coordinates: Point } => !!c.coordinates);
+  // Kötü havada yeterince kapalı/nötr aday varsa açık hava mekanları hiç seçilmez.
+  const sheltered = located.filter((c) => !c.category || !OUTDOOR_CATEGORIES.includes(c.category));
+  const pool = (badWeather && sheltered.length >= stops ? sheltered : located)
+    .map((c) => ({ ...c, adjusted: weatherAdjustedScore(c, badWeather) }))
+    .sort((a, b) => b.adjusted - a.adjusted || a.id.localeCompare(b.id));
+  if (pool.length < 2) return null;
+
+  // 2. Başlangıç: en iyi adaylardan puanın karesiyle orantılı rastgele seçim.
+  const top = pool.slice(0, options.anchorPool ?? 6);
+  const weights = top.map((c) => Math.max(c.adjusted, 0.01) ** 2);
+  let pick = random() * weights.reduce((sum, w) => sum + w, 0);
+  let anchorIndex = 0;
+  while (anchorIndex < top.length - 1 && pick >= weights[anchorIndex]!) {
+    pick -= weights[anchorIndex]!;
+    anchorIndex++;
+  }
+  const route = [top[anchorIndex]!];
+
+  // 3. Yakın, çeşitli ve iyi puanlı duraklar.
+  for (let limit = maxLegKm; route.length < Math.min(stops, pool.length); ) {
+    let best: (typeof pool)[number] | null = null;
+    let bestValue = -Infinity;
+    for (const candidate of pool) {
+      if (route.some((r) => r.id === candidate.id)) continue;
+      const nearest = Math.min(...route.map((r) => haversineKm(r.coordinates, candidate.coordinates)));
+      if (nearest > limit) continue;
+      const sameCategory = route.some((r) => r.category && r.category === candidate.category);
+      const value =
+        candidate.adjusted * (sameCategory ? SAME_CATEGORY_FACTOR : 1) -
+        DISTANCE_PENALTY_PER_KM * nearest +
+        random() * 0.02; // eşit adaylar arasında küçük bir sürpriz
+      if (value > bestValue) {
+        bestValue = value;
+        best = candidate;
+      }
+    }
+    if (best) route.push(best);
+    else if (limit < 50) limit *= 2; // yakında aday yoksa sınır gevşetilir
+    else break;
+  }
+
+  // 4. En kısa yürüme sırası.
+  const optimized = optimizeRoute(route.map((r) => r.coordinates));
+  const ordered = optimized.order.map((i) => route[i]!);
+  return {
+    ids: ordered.map((r) => r.id),
+    estimate: estimateTrip(ordered.map((r) => ({ coordinates: r.coordinates, category: r.category }))),
+    weatherAdjusted: badWeather,
+  };
+}

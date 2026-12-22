@@ -92,6 +92,16 @@ const CONDITIONS: Record<string, string> = {
   HHY: 'Yağışlı',
 };
 
+/** Yağış, kar, dolu, toz ya da fırtına: dışarıda gezmeye uygun olmayan hadiseler. */
+const BAD_CONDITIONS = new Set([
+  'HY', 'Y', 'KY', 'KKY', 'HKY', 'K', 'YKY', 'HSY', 'SY', 'KSY', 'MSY', 'DY', 'GSY', 'KGSY', 'KF', 'GKR', 'KKR', 'HHY',
+]);
+
+/** Gezi için kötü hava: yağış/fırtına ya da çok soğuk/çok sıcak (°C). */
+export function isBadWeather(code: string, temperature?: number | null) {
+  return BAD_CONDITIONS.has(code) || (temperature != null && (temperature <= 2 || temperature >= 35));
+}
+
 function condition(code: string | null | undefined): WeatherCondition {
   const key = code && code !== String(MISSING) ? code : '';
   return { code: key, label: CONDITIONS[key] ?? 'Bilinmiyor' };
