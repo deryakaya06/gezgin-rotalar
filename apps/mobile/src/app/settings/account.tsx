@@ -17,6 +17,8 @@ import { TextField } from '@/components/ui/text-field';
 import { Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth';
 import { useTheme } from '@/hooks/use-theme';
+import { DELETION_STEPS, deleteAccount, type DeletionStep } from '@/services/account';
+import { confirmAction } from '@/utils/confirm';
 
 function formatDate(value: Date | string | undefined | null) {
   if (!value) return '—';
@@ -70,6 +72,7 @@ export default function AccountInfoScreen() {
       </SettingsSection>
 
       {user ? <EmailSection user={user} /> : null}
+      {user ? <DeleteAccountSection user={user} /> : null}
     </SettingsPage>
   );
 }
@@ -197,6 +200,79 @@ function EmailSection({ user }: { user: User }) {
         <ThemedText type="small" style={[styles.message, message.error && { color: theme.danger }]}>
           {message.text}
         </ThemedText>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * Hesabı ve kişiye ait verileri kalıcı olarak siler (mağazaların hesap silme şartı).
+ * Şifreyle doğrulanır, ayrıca onay sorulur; ilerleme adım adım gösterilir.
+ */
+function DeleteAccountSection({ user }: { user: User }) {
+  const theme = useTheme();
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState('');
+  const [step, setStep] = useState<DeletionStep | null>(null);
+  const [error, setError] = useState('');
+
+  async function confirmAndDelete() {
+    const ok = await confirmAction(
+      'Hesabın kalıcı olarak silinsin mi?',
+      'Check-in’lerin, fotoğrafların, yorumların, planların, takip ilişkilerin ve rozetlerin silinir. Bu işlem geri alınamaz.',
+      'Hesabı Sil'
+    );
+    if (!ok) return;
+    setError('');
+    try {
+      await deleteAccount(user, password, setStep);
+      // Oturum kapanınca uygulama giriş ekranına kendiliğinden döner.
+    } catch (e) {
+      setStep(null);
+      setError(
+        authErrorMessage(e) +
+          ' Hesabın yarıda kaldıysa tekrar denemen güvenli; kaldığı yerden devam eder.'
+      );
+    }
+  }
+
+  return (
+    <>
+      <SettingsSection title="Hesabı sil">
+        <SettingsRow
+          icon="trash-outline"
+          label={open ? 'Vazgeç' : 'Hesabımı ve verilerimi sil'}
+          onPress={() => {
+            setOpen((v) => !v);
+            setError('');
+          }}
+        />
+      </SettingsSection>
+      {open ? (
+        <View style={styles.form}>
+          <ThemedText type="small" themeColor="textSecondary">
+            Hesabın silinince profilin, check-in’lerin ve fotoğrafların, yorumların, gezi planların ve sohbet
+            mesajların, takip ilişkilerin, rozetlerin ve bildirimlerin kalıcı olarak silinir. Şikâyet kayıtları ve
+            mekan önerileri moderasyon için saklanır.
+          </ThemedText>
+          <View style={styles.field}>
+            <ThemedText type="caption" themeColor="textSecondary">Şifren</ThemedText>
+            <TextField
+              value={password}
+              onChangeText={setPassword}
+              placeholder="Onaylamak için şifreni yaz"
+              secureTextEntry
+              autoComplete="current-password"
+              editable={!step}
+            />
+          </View>
+          {step ? (
+            <ThemedText type="small">{DELETION_STEPS[step]}...</ThemedText>
+          ) : (
+            <Button title="Hesabımı Kalıcı Olarak Sil" disabled={password.length < 6} onPress={confirmAndDelete} />
+          )}
+          {error ? <ThemedText type="small" style={{ color: theme.danger }}>{error}</ThemedText> : null}
+        </View>
       ) : null}
     </>
   );

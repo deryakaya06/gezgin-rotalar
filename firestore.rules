@@ -406,6 +406,11 @@ service cloud.firestore {
         || isCheckInCounterUpdate(uid)
         || isCheckInDeletionUpdate(uid)
         || isLegacyMigration()
+        // Hesap silme başlıyor: bu işaret varken sahibi kendi verilerini toptan silebilir.
+        || (
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deleting'])
+          && request.resource.data.deleting == true
+        )
       )
       // Admin, arama alanı eksik eski hesapları doldurabilir (scripts/backfill-search-names.mjs).
       || (
@@ -416,7 +421,8 @@ service cloud.firestore {
       // Admin, şikâyet edilen check-in'i kaldırırken sahibinin puanını geri alır.
       || (isAdmin() && isCheckInDeletionUpdate(uid));
 
-      allow delete: if false;
+      // Hesap silmenin son adımı: önce verileri silinmiş, işareti konmuş profil.
+      allow delete: if isOwner(uid) && resource.data.get('deleting', false) == true;
 
       // Takip ilişkisi iki tarafta tutulur ve ikisi aynı batch'te yazılır/silinir:
       //   users/{me}/following/{target}  +  users/{target}/followers/{me}
@@ -471,6 +477,7 @@ service cloud.firestore {
       // Duyuruların en son ne zaman görüldüğü (okunmamış sayısı için).
       match /notification_state/{stateId} {
         allow read: if isOwner(uid);
+        allow delete: if isOwner(uid) && isDeletingAccount();
         allow create, update: if isOwner(uid)
           && stateId == 'announcements'
           && request.resource.data.keys().hasOnly(['lastSeenAt'])
@@ -496,7 +503,8 @@ service cloud.firestore {
           && request.resource.data.earnedAt == request.time
           && request.resource.data.evidence is list
           && validBadge(uid, badgeId, request.resource.data.evidence);
-        allow update, delete: if false;
+        allow update: if false;
+        allow delete: if isOwner(uid) && isDeletingAccount();
       }
 
       // Mekan başına son puan alınan zaman; 24 saat kuralını uygulamak için.
@@ -510,7 +518,7 @@ service cloud.firestore {
           && getAfter(checkInPath(request.resource.data.checkInId)).data.userId == uid
           && getAfter(checkInPath(request.resource.data.checkInId)).data.locationId == locationId
           && getAfter(checkInPath(request.resource.data.checkInId)).data.points == pointsPerCheckIn();
-        allow delete: if false;
+        allow delete: if isOwner(uid) && isDeletingAccount();
       }
     }
 
@@ -883,9 +891,13 @@ service cloud.firestore {
 
       // Sahibi veya admin silebilir; aynı batch'te sahibinin puanı ve ziyaret sayısı
       // geri alınmalıdır (users kuralındaki isCheckInDeletionUpdate).
-      allow delete: if signedIn()
-        && (resource.data.userId == request.auth.uid || isAdmin())
-        && getAfter(userPath(resource.data.userId)).data.get('lastDeletedCheckInId', '') == checkInId;
+      allow delete: if (
+          signedIn()
+          && (resource.data.userId == request.auth.uid || isAdmin())
+          && getAfter(userPath(resource.data.userId)).data.get('lastDeletedCheckInId', '') == checkInId
+        )
+        // Hesabını silen kişi, puan düzeltmesi olmadan kendi paylaşımlarını siler.
+        || (resource.data.userId == request.auth.uid && isDeletingAccount());
 
       // check_ins/{id}/likes/{uid}: kullanıcı yalnızca kendi beğenisini ekler/siler;
       // sayaç aynı batch'te güncellenmelidir.
@@ -896,9 +908,12 @@ service cloud.firestore {
           && request.resource.data.createdAt == request.time
           && getAfter(checkInPath(checkInId)).data.likeCount
                == get(checkInPath(checkInId)).data.get('likeCount', 0) + 1;
-        allow delete: if isOwner(likerId)
-          && getAfter(checkInPath(checkInId)).data.likeCount
-               == get(checkInPath(checkInId)).data.get('likeCount', 0) - 1;
+        allow delete: if (
+            isOwner(likerId)
+            && getAfter(checkInPath(checkInId)).data.likeCount
+                 == get(checkInPath(checkInId)).data.get('likeCount', 0) - 1
+          )
+          || isCheckInOwnerDeletingAccount(checkInId);
       }
 
       // check_ins/{id}/comments/{commentId}: herkes okur. Yazan kendi adıyla yazar; paylaşımın
@@ -921,16 +936,34 @@ service cloud.firestore {
           && getAfter(checkInPath(checkInId)).data.lastCommentId == commentId
           && getAfter(checkInPath(checkInId)).data.commentCount
                == get(checkInPath(checkInId)).data.get('commentCount', 0) + 1;
-        allow delete: if signedIn()
-          && (
-            resource.data.userId == request.auth.uid
-            || get(checkInPath(checkInId)).data.userId == request.auth.uid
-            || isAdmin()
+        allow delete: if (
+            signedIn()
+            && (
+              resource.data.userId == request.auth.uid
+              || get(checkInPath(checkInId)).data.userId == request.auth.uid
+              || isAdmin()
+            )
+            && getAfter(checkInPath(checkInId)).data.lastCommentId == commentId
+            && getAfter(checkInPath(checkInId)).data.commentCount
+                 == get(checkInPath(checkInId)).data.get('commentCount', 0) - 1
           )
-          && getAfter(checkInPath(checkInId)).data.lastCommentId == commentId
-          && getAfter(checkInPath(checkInId)).data.commentCount
-               == get(checkInPath(checkInId)).data.get('commentCount', 0) - 1;
+          || isCheckInOwnerDeletingAccount(checkInId);
       }
+    }
+
+    // Hesap silme: kişinin başka paylaşımlara yazdığı yorumlar collectionGroup sorgusuyla bulunur.
+    match /{path=**}/comments/{commentId} {
+      allow read: if signedIn();
+    }
+
+    /** İsteği yapan kişi hesabını siliyor (profilinde deleting işareti var). */
+    function isDeletingAccount() {
+      return signedIn() && get(userPath(request.auth.uid)).data.get('deleting', false) == true;
+    }
+
+    /** Paylaşımın sahibi hesabını siliyor; alt koleksiyonlar sayaç düzeltmesi olmadan silinir. */
+    function isCheckInOwnerDeletingAccount(checkInId) {
+      return isDeletingAccount() && get(checkInPath(checkInId)).data.userId == request.auth.uid;
     }
   }
 }

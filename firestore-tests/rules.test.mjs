@@ -10,6 +10,7 @@ import {
   arrayRemove,
   arrayUnion,
   collection,
+  collectionGroup,
   connectFirestoreEmulator,
   getDocs,
   orderBy,
@@ -1572,5 +1573,127 @@ describe('gezi sohbeti ve anketler', () => {
       writeBatch(member.db).delete(doc(member.db, 'planned_trips', tripId, 'polls', byOwner)).commit()
     );
     await writeBatch(owner.db).delete(doc(owner.db, 'planned_trips', tripId, 'polls', byMember)).commit();
+  });
+});
+
+describe('hesap silme', () => {
+  /** apps/mobile/src/services/comments.ts addComment ile aynı batch. */
+  async function comment(user, name, checkInId, text = 'güzel') {
+    const ref = doc(collection(user.db, 'check_ins', checkInId, 'comments'));
+    const batch = writeBatch(user.db);
+    batch.set(ref, { userId: user.uid, userName: name, text, createdAt: serverTimestamp() });
+    batch.update(doc(user.db, 'check_ins', checkInId), { commentCount: increment(1), lastCommentId: ref.id });
+    await batch.commit();
+    return ref.id;
+  }
+
+  async function like(user, checkInId) {
+    const batch = writeBatch(user.db);
+    batch.set(doc(user.db, 'check_ins', checkInId, 'likes', user.uid), { createdAt: serverTimestamp() });
+    batch.update(doc(user.db, 'check_ins', checkInId), { likeCount: increment(1) });
+    await batch.commit();
+  }
+
+  async function lastCheckIn(user) {
+    return (await profileOf(user)).lastCheckInId;
+  }
+
+  test('işaret yokken profil, rozet/ziyaret ve puanlı check-in toptan silinemez', async () => {
+    const alice = await newUser('Alice');
+    await checkInBatch(alice);
+    const checkInId = await lastCheckIn(alice);
+    await assert.rejects(writeBatch(alice.db).delete(doc(alice.db, 'users', alice.uid)).commit(), 'profil');
+    await assert.rejects(
+      writeBatch(alice.db).delete(doc(alice.db, 'users', alice.uid, 'visits', 'galata')).commit(),
+      'ziyaret'
+    );
+    await assert.rejects(writeBatch(alice.db).delete(doc(alice.db, 'check_ins', checkInId)).commit(), 'check-in');
+  });
+
+  test('işareti yalnızca sahibi ve yalnızca true olarak koyar', async () => {
+    const alice = await newUser('Alice');
+    const bob = await newUser('Bob');
+    await assert.rejects(updateDoc(doc(bob.db, 'users', alice.uid), { deleting: true }), 'başkası');
+    await assert.rejects(updateDoc(doc(alice.db, 'users', alice.uid), { deleting: false }), 'false');
+    await assert.rejects(
+      updateDoc(doc(alice.db, 'users', alice.uid), { deleting: true, totalPoints: 500 }),
+      'puanla birlikte'
+    );
+    await updateDoc(doc(alice.db, 'users', alice.uid), { deleting: true });
+  });
+
+  test('silinen kişinin işareti başkasına silme yetkisi vermez', async () => {
+    const alice = await newUser('Alice');
+    const bob = await newUser('Bob');
+    await checkInBatch(alice);
+    const checkInId = await lastCheckIn(alice);
+    await updateDoc(doc(alice.db, 'users', alice.uid), { deleting: true });
+    await assert.rejects(writeBatch(bob.db).delete(doc(bob.db, 'check_ins', checkInId)).commit(), 'check-in');
+    await assert.rejects(writeBatch(bob.db).delete(doc(bob.db, 'users', alice.uid)).commit(), 'profil');
+    await assert.rejects(
+      writeBatch(bob.db).delete(doc(bob.db, 'users', alice.uid, 'badges', 'ilk-adim')).commit(),
+      'rozet'
+    );
+  });
+
+  test('servisteki sırayla tüm veriler silinir; diğer kişinin sayaçları tutarlı kalır', async () => {
+    const alice = await newUser('Alice');
+    const bob = await newUser('Bob');
+    await checkInBatch(alice);
+    const aliceCheckIn = await lastCheckIn(alice);
+    await checkInBatch(bob);
+    const bobCheckIn = await lastCheckIn(bob);
+    await followBatch(alice, bob.uid);
+    await followBatch(bob, alice.uid);
+    await comment(bob, 'Bob', aliceCheckIn);
+    await like(bob, aliceCheckIn);
+    await comment(alice, 'Alice', bobCheckIn);
+    await comment(bob, 'Bob', bobCheckIn);
+
+    // apps/mobile/src/services/account.ts deleteAccount ile aynı adımlar.
+    await updateDoc(doc(alice.db, 'users', alice.uid), { deleting: true });
+
+    const own = await getDocs(query(collection(alice.db, 'check_ins'), where('userId', '==', alice.uid)));
+    for (const c of own.docs) {
+      const batch = writeBatch(alice.db);
+      for (const sub of ['likes', 'comments']) {
+        (await getDocs(collection(alice.db, 'check_ins', c.id, sub))).docs.forEach((d) => batch.delete(d.ref));
+      }
+      await batch.commit();
+    }
+    const ownBatch = writeBatch(alice.db);
+    own.docs.forEach((d) => ownBatch.delete(d.ref));
+    await ownBatch.commit();
+
+    const mine = await getDocs(query(collectionGroup(alice.db, 'comments'), where('userId', '==', alice.uid)));
+    assert.equal(mine.size, 1);
+    for (const c of mine.docs) {
+      const batch = writeBatch(alice.db);
+      batch.delete(c.ref);
+      batch.update(c.ref.parent.parent, { commentCount: increment(-1), lastCommentId: c.id });
+      await batch.commit();
+    }
+
+    const follows = writeBatch(alice.db);
+    follows.delete(doc(alice.db, 'users', alice.uid, 'following', bob.uid));
+    follows.delete(doc(alice.db, 'users', bob.uid, 'followers', alice.uid));
+    follows.delete(doc(alice.db, 'users', bob.uid, 'notifications', `follow_${alice.uid}`));
+    follows.delete(doc(alice.db, 'users', alice.uid, 'followers', bob.uid));
+    follows.delete(doc(alice.db, 'users', bob.uid, 'following', alice.uid));
+    await follows.commit();
+
+    const rest = writeBatch(alice.db);
+    for (const sub of ['notifications', 'notification_state', 'blocked', 'badges', 'visits']) {
+      (await getDocs(collection(alice.db, 'users', alice.uid, sub))).docs.forEach((d) => rest.delete(d.ref));
+    }
+    await rest.commit();
+    await writeBatch(alice.db).delete(doc(alice.db, 'users', alice.uid)).commit();
+
+    assert.equal((await getDoc(doc(bob.db, 'users', alice.uid))).exists(), false);
+    assert.equal((await getDoc(doc(bob.db, 'check_ins', aliceCheckIn))).exists(), false);
+    const bobPost = (await getDoc(doc(bob.db, 'check_ins', bobCheckIn))).data();
+    assert.equal(bobPost.commentCount, 1, 'yalnızca Bob\'un yorumu kaldı');
+    assert.equal((await getDocs(collection(bob.db, 'users', bob.uid, 'followers'))).size, 0);
+    assert.equal((await getDocs(collection(bob.db, 'users', bob.uid, 'following'))).size, 0);
   });
 });
