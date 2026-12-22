@@ -114,3 +114,82 @@ export function tasteShares(profile: ReadonlyMap<string, number>, prefix: 'cat:'
     .map(([key, value]) => ({ label: key.slice(prefix.length), share: total > 0 ? value / total : 0 }))
     .sort((a, b) => b.share - a.share);
 }
+
+// ---------------------------------------------------------------- Gezgin Wrapped
+
+export type WrappedCheckIn = StatsCheckIn & { taggedUserIds?: string[] };
+
+export type GezginWrapped = {
+  year: number;
+  stats: VisitStats;
+  /** Yılın en çok check-in yapılan ayı, ör. "Ekim". */
+  busiestMonth: CountRow | null;
+  /** Yerel saatle 22.00–04.00 arası check-in sayısı. */
+  nightCheckIns: number;
+  /** Bu yıl ilk kez gidilen mekan sayısı (yıl öncesinde gidilmemiş). */
+  newPlaces: number;
+  /** Mekanların yüzde kaçı gezildi (0–100). */
+  explored: number;
+  /** En çok birlikte etiketlenen kişi ve sayısı. */
+  topCompanion: { userId: string; count: number } | null;
+  /** En sevilen kategoriye göre gezgin tipi. */
+  persona: { title: string; description: string };
+  first: WrappedCheckIn | null;
+};
+
+const MONTH_NAMES = [
+  'Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran',
+  'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık',
+];
+
+const PERSONAS: Record<string, { title: string; description: string }> = {
+  Müze: { title: 'Kültür Avcısı', description: 'Müzeler senin ikinci evin oldu.' },
+  Tarihi: { title: 'Zaman Yolcusu', description: 'Şehrin tarihini adım adım dolaştın.' },
+  Park: { title: 'Doğa Ruhu', description: 'Yeşili bulduğun her yerde soluklandın.' },
+  Manzara: { title: 'Manzara Tutkunu', description: 'En güzel seyirlik noktalar senden sorulur.' },
+  Çarşı: { title: 'Çarşı Kurdu', description: 'Hanların ve çarşıların dilinden anlıyorsun.' },
+  Sokak: { title: 'Sokak Kaşifi', description: 'Ara sokakların gizli köşelerini buldun.' },
+  Ada: { title: 'Ada Sevdalısı', description: 'Vapur sesi sana tatil demek.' },
+  Lezzet: { title: 'Gurme Gezgin', description: 'Rotanı lezzet durakları çizdi.' },
+};
+const DEFAULT_PERSONA = { title: 'Şehir Gezgini', description: 'İstanbul’un dört bir yanını keşfettin.' };
+
+/**
+ * Yıl sonu özeti: yalnızca o yılın check-in'leri (yerel saate göre) sayılır. allCheckIns,
+ * "ilk kez gidilen" mekanları bulmak için önceki yılları da içerebilir.
+ */
+export function computeWrapped(
+  allCheckIns: WrappedCheckIn[],
+  locations: ReadonlyMap<string, StatsLocation>,
+  year: number
+): GezginWrapped {
+  const start = new Date(year, 0, 1).getTime();
+  const end = new Date(year + 1, 0, 1).getTime();
+  const inYear = allCheckIns.filter((c) => c.time >= start && c.time < end).sort((a, b) => a.time - b.time);
+  const before = new Set(allCheckIns.filter((c) => c.time < start).map((c) => c.locationId));
+
+  // computeVisitStats'ın ay listesi "şimdi"ye göre son 6 aydır; yılın sonuna göre hesaplanır.
+  const stats = computeVisitStats(inYear, locations, Math.min(Date.now(), end - 1));
+
+  const monthCounts = MONTH_NAMES.map((label) => ({ label, count: 0 }));
+  for (const c of inYear) monthCounts[new Date(c.time).getMonth()]!.count++;
+  const busiest = monthCounts.reduce<CountRow | null>((best, m) => (m.count > (best?.count ?? 0) ? m : best), null);
+
+  const companions = countBy(inYear.flatMap((c) => c.taggedUserIds ?? []));
+  const favourite = stats.categories.find((c) => c.label !== 'Diğer')?.label;
+
+  return {
+    year,
+    stats,
+    busiestMonth: busiest,
+    nightCheckIns: inYear.filter((c) => {
+      const hour = new Date(c.time).getHours();
+      return hour >= 22 || hour < 4;
+    }).length,
+    newPlaces: new Set(inYear.map((c) => c.locationId).filter((id) => !before.has(id))).size,
+    explored: locations.size ? Math.round((stats.places / locations.size) * 100) : 0,
+    topCompanion: companions[0] ? { userId: companions[0].label, count: companions[0].count } : null,
+    persona: (favourite && PERSONAS[favourite]) || DEFAULT_PERSONA,
+    first: inYear[0] ?? null,
+  };
+}

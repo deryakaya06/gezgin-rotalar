@@ -77,6 +77,26 @@ export default function ProfileScreen() {
             </Card>
           </Pressable>
 
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Gezgin Wrapped ${new Date().getFullYear()}: yılının özeti`}
+            onPress={() => router.push('/wrapped')}
+            style={({ pressed }) => pressed && styles.pressed}
+          >
+            <Card style={[styles.statsLink, { backgroundColor: theme.highlightSoft }]}>
+              <View style={[styles.statsIcon, { backgroundColor: theme.cta }]}>
+                <Ionicons name="gift-outline" size={22} color={theme.onCta} />
+              </View>
+              <View style={styles.statsText}>
+                <ThemedText type="defaultSemiBold">Gezgin Wrapped {new Date().getFullYear()}</ThemedText>
+                <ThemedText type="caption" themeColor="textSecondary">
+                  Yılının özeti ve paylaşılabilir kartın
+                </ThemedText>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color={theme.textSecondary} />
+            </Card>
+          </Pressable>
+
           {user ? <BadgeShelf uid={user.uid} own /> : null}
         </ScrollView>
       </SafeAreaView>

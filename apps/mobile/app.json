@@ -70,7 +70,8 @@
         {
           "microphonePermission": "Check-in'lerine sesli not ekleyebilmen için mikrofona erişmemiz gerekiyor."
         }
-      ]
+      ],
+      "expo-sharing"
     ],
     "experiments": {
       "typedRoutes": true,

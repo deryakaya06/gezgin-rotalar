@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { computeVisitStats, tasteShares, type StatsCheckIn } from './stats.ts';
+import { computeVisitStats, computeWrapped, tasteShares, type StatsCheckIn } from './stats.ts';
 
 // Öğle saatleri: saat dilimi farkı günü/ayı değiştirmesin.
 const at = (y: number, m: number, d: number) => new Date(y, m - 1, d, 12).getTime();
@@ -93,4 +93,39 @@ test('zevk profili paylara çevrilir', () => {
     { label: 'Park', share: 0.25 },
   ]);
   assert.deepEqual(tasteShares(new Map(), 'dist:'), []);
+});
+
+test('Gezgin Wrapped: yalnızca o yıl, yeni mekanlar, gece, eşlikçi ve gezgin tipi', () => {
+  const at = (month: number, day: number, hour = 12) => new Date(2026, month, day, hour).getTime();
+  const locations = new Map([
+    ['m1', { category: 'Müze', district: 'Fatih' }],
+    ['m2', { category: 'Müze', district: 'Beyoğlu' }],
+    ['p1', { category: 'Park', district: 'Sarıyer' }],
+    ['x', { category: 'Tarihi', district: 'Fatih' }],
+  ]);
+  const checkIns = [
+    { locationId: 'm1', locationName: 'Müze 1', time: new Date(2025, 11, 30).getTime(), points: 10 },
+    { locationId: 'm1', locationName: 'Müze 1', time: at(0, 5), points: 10, taggedUserIds: ['ayse'] },
+    { locationId: 'm2', locationName: 'Müze 2', time: at(9, 1, 23), points: 10, taggedUserIds: ['ayse', 'can'] },
+    { locationId: 'p1', locationName: 'Park', time: at(9, 2, 2), points: 10, taggedUserIds: ['can', 'ayse'] },
+    { locationId: 'm2', locationName: 'Müze 2', time: at(9, 3), points: 0 },
+    { locationId: 'x', locationName: 'Gelecek', time: new Date(2027, 0, 2).getTime(), points: 10 },
+  ];
+  const w = computeWrapped(checkIns, locations, 2026);
+  assert.equal(w.stats.checkIns, 4);
+  assert.equal(w.stats.places, 3);
+  assert.equal(w.stats.points, 30);
+  assert.equal(w.newPlaces, 2); // m1 2025'te de gidilmişti
+  assert.equal(w.nightCheckIns, 2);
+  assert.deepEqual(w.busiestMonth, { label: 'Ekim', count: 3 });
+  assert.deepEqual(w.topCompanion, { userId: 'ayse', count: 3 });
+  assert.equal(w.persona.title, 'Kültür Avcısı');
+  assert.equal(w.explored, 75);
+  assert.equal(w.first?.time, at(0, 5));
+  assert.equal(w.stats.longestStreak, 3);
+
+  const empty = computeWrapped([], locations, 2026);
+  assert.equal(empty.stats.checkIns, 0);
+  assert.equal(empty.busiestMonth, null);
+  assert.equal(empty.persona.title, 'Şehir Gezgini');
 });
