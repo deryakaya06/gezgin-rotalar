@@ -55,7 +55,9 @@ import {
 } from '@/services/photos';
 
 export default function LocationDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, checkin } = useLocalSearchParams<{ id: string; checkin?: string }>();
+  // QR kodundan gelindi: sayfa check-in formuna kaydırılır.
+  const fromQr = checkin === '1';
   const { user, profile } = useAuth();
   const theme = useTheme();
   const { scrollRef, inputProps } = useScrollToInput();
@@ -109,6 +111,13 @@ export default function LocationDetailScreen() {
       cancelled = true;
     };
   }, [id]);
+
+  useEffect(() => {
+    if (!fromQr || status !== 'ready') return;
+    // İçerik yerleştikten sonra (kapak fotoğrafı ve harita) en alta, check-in formuna kaydırılır.
+    const timer = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 400);
+    return () => clearTimeout(timer);
+  }, [fromQr, status, scrollRef]);
 
   const uid = user?.uid;
   useEffect(() => {
@@ -428,6 +437,14 @@ export default function LocationDetailScreen() {
             ) : null}
 
             <View style={styles.checkIn}>
+              {fromQr ? (
+                <View style={[styles.qrBanner, { backgroundColor: theme.primarySoft }]}>
+                  <Ionicons name="qr-code-outline" size={18} color={theme.primary} />
+                  <ThemedText type="small" style={styles.qrText}>
+                    QR kodu okutuldu: {location.name} için check-in yapmaya hazırsın.
+                  </ThemedText>
+                </View>
+              ) : null}
               {isPhotoUploadConfigured ? (
                 <>
                   <ThemedText type="smallBold">Fotoğraf (isteğe bağlı)</ThemedText>
@@ -535,5 +552,13 @@ const styles = StyleSheet.create({
   checkIn: { gap: Spacing.two, marginTop: Spacing.three },
   tagChips: { gap: Spacing.two },
   noteInput: { minHeight: 96, textAlignVertical: 'top' },
+  qrBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    padding: Spacing.three,
+    borderRadius: Radius.medium,
+  },
+  qrText: { flex: 1 },
   centered: { textAlign: 'center' },
 });

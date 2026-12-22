@@ -6,3 +6,4 @@ export * from './route-optimizer';
 export * from './badges';
 export * from './stats';
 export * from './events';
+export * from './qr';

@@ -7,6 +7,7 @@ import type { Location, WithId } from '@repo/shared';
 
 import { AdminShell } from '@/components/admin-shell';
 import { LocationForm } from '@/components/location-form';
+import { LocationQr } from '@/components/location-qr';
 import { fetchLocation } from '@/lib/locations';
 
 export default function LocationPage() {
@@ -39,6 +40,7 @@ function LocationEditor() {
       </div>
       {error ? <p className="notice error">{error}</p> : null}
       {location !== undefined ? <LocationForm key={location?.id ?? 'new'} initial={location} /> : !error ? <p className="muted">Yükleniyor…</p> : null}
+      {!isNew && location ? <LocationQr id={location.id} name={location.name} /> : null}
     </>
   );
 }

@@ -184,6 +184,25 @@ export default function ExploreScreen() {
       )}
 
       <Pressable
+        onPress={() => router.push('/scan')}
+        accessibilityRole="button"
+        style={({ pressed }) => [
+          styles.eventsBanner,
+          { backgroundColor: theme.primarySoft },
+          pressed && { opacity: 0.8 },
+        ]}
+      >
+        <Ionicons name="qr-code-outline" size={22} color={theme.primary} />
+        <View style={styles.eventsText}>
+          <ThemedText type="smallBold">QR ile check-in</ThemedText>
+          <ThemedText type="caption" themeColor="textSecondary">
+            Mekanın girişindeki kodu okut, tek dokunuşla check-in yap
+          </ThemedText>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={theme.textSecondary} />
+      </Pressable>
+
+      <Pressable
         onPress={() => router.push('/events')}
         accessibilityRole="button"
         style={({ pressed }) => [

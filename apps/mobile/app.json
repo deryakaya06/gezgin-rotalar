@@ -53,6 +53,14 @@
           "microphonePermission": false
         }
       ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Mekanların QR kodunu okutup hızlı check-in yapabilmen ve check-in fotoğrafı çekebilmen için kameraya erişmemiz gerekiyor.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
       "expo-font",
       "expo-image",
       "expo-status-bar",
