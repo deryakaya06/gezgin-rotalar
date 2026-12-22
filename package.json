@@ -12,6 +12,7 @@
     "locations:audit": "node scripts/audit-locations.mjs",
     "admin": "npm run dev -w web",
     "users:backfill-search": "node scripts/backfill-search-names.mjs",
+    "checkins:migrate-visibility": "node scripts/migrate-checkin-visibility.mjs",
     "test": "turbo run test"
   },
   "devDependencies": {

@@ -79,15 +79,18 @@ const newProfile = (displayName) => ({
 function checkInBatch(user, { points = POINTS, writeVisit = points > 0, writeUser = true, ...overrides } = {}) {
   const ref = doc(collection(user.db, 'check_ins'));
   const batch = writeBatch(user.db);
-  batch.set(ref, {
+  const data = {
     userId: user.uid,
     locationId: 'galata',
     locationName: 'Galata Kulesi',
     note: '',
     points,
+    visibility: 'public',
     createdAt: serverTimestamp(),
     ...overrides,
-  });
+  };
+  // undefined verilen alan yazılmaz (alanın eksik olduğu durumu denemek için).
+  batch.set(ref, Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined)));
   if (writeUser) {
     batch.update(doc(user.db, 'users', user.uid), {
       totalPoints: increment(points),
@@ -880,7 +883,7 @@ describe('bildirimler', () => {
     const batch = writeBatch(user.db);
     batch.set(ref, {
       userId: user.uid, locationId: 'galata', locationName: 'Galata Kulesi', note: '', points,
-      taggedUserIds: taggedIds, createdAt: serverTimestamp(),
+      taggedUserIds: taggedIds, visibility: 'public', createdAt: serverTimestamp(),
     });
     batch.update(doc(user.db, 'users', user.uid), {
       totalPoints: increment(points), visitCount: increment(1), lastCheckInId: ref.id,
@@ -1773,5 +1776,159 @@ describe('sponsorluk akışı (uçtan uca)', () => {
       'sponsorluğu biten mekana duyuru yazılamaz'
     );
     assert.equal((await getDoc(doc(ayse.db, 'announcements', annRef.id))).exists(), false);
+  });
+});
+
+// ---------------------------------------------------------------- Sprint 9: Yakın Arkadaşlar ve gizlilik modu
+
+describe('yakın arkadaşlar ve gizlilik modu', () => {
+  const closeRef = (user, ownerUid, friendUid) => doc(user.db, 'users', ownerUid, 'close_friends', friendUid);
+  const addClose = (user, friendUid) => setDoc(closeRef(user, user.uid, friendUid), { createdAt: serverTimestamp() });
+  const feedRef = (user, friendUid, checkInId) => doc(user.db, 'users', friendUid, 'close_feed', checkInId);
+  /** apps/mobile/src/services/close-friends.ts shareWithCloseFriends ile aynı kayıt. */
+  const deliver = (user, friendUid, checkInId) =>
+    setDoc(feedRef(user, friendUid, checkInId), { ownerId: user.uid, createdAt: serverTimestamp() });
+
+  async function trio() {
+    const alice = await newUser('Alice');
+    const bob = await newUser('Bob');
+    const eve = await newUser('Eve');
+    await followBatch(alice, bob.uid);
+    await addClose(alice, bob.uid);
+    return { alice, bob, eve };
+  }
+
+  async function closeCheckIn(user) {
+    await checkInBatch(user, { points: 0, visibility: 'close' });
+    return (await profileOf(user)).lastCheckInId;
+  }
+
+  const byOwner = (user, ownerUid, visibility) =>
+    query(
+      collection(user.db, 'check_ins'),
+      where('userId', '==', ownerUid),
+      ...(visibility ? [where('visibility', '==', visibility)] : [])
+    );
+
+  test('listeye yalnızca takip edilen eklenir; listeyi yalnızca sahibi görür', async () => {
+    const { alice, bob, eve } = await trio();
+    await assert.rejects(addClose(alice, eve.uid), 'takip etmediği kişi');
+    await assert.rejects(addClose(alice, alice.uid), 'kendisi');
+    await assert.rejects(setDoc(closeRef(eve, alice.uid, eve.uid), { createdAt: serverTimestamp() }), 'başkasının listesi');
+    await assert.rejects(getDoc(closeRef(bob, alice.uid, bob.uid)), 'listedeki kişi listeyi göremez');
+    assert.equal((await getDocs(collection(alice.db, 'users', alice.uid, 'close_friends'))).size, 1);
+    await deleteDoc(closeRef(alice, alice.uid, bob.uid));
+  });
+
+  test('gizli check-in: sahibi ve listedekiler tek tek okur; sorgularda yalnızca sahibine görünür', async () => {
+    const { alice, bob, eve } = await trio();
+    const id = await closeCheckIn(alice);
+    await getDoc(doc(alice.db, 'check_ins', id));
+    await getDoc(doc(bob.db, 'check_ins', id));
+    await assert.rejects(getDoc(doc(eve.db, 'check_ins', id)), 'listede olmayan');
+
+    for (const user of [bob, eve]) {
+      await assert.rejects(getDocs(byOwner(user, alice.uid)), 'filtresiz sorgu');
+      await assert.rejects(getDocs(query(collection(user.db, 'check_ins'))), 'tamamen filtresiz sorgu');
+      await assert.rejects(getDocs(byOwner(user, alice.uid, 'close')), 'gizlileri sorgulama');
+      const publicOnly = await getDocs(byOwner(user, alice.uid, 'public'));
+      assert.ok(publicOnly.docs.every((d) => d.id !== id));
+    }
+    const own = await getDocs(byOwner(alice, alice.uid));
+    assert.ok(own.docs.some((d) => d.id === id));
+
+    // Listeden çıkarılan kişi eski gizli paylaşımları da göremez.
+    await deleteDoc(closeRef(alice, alice.uid, bob.uid));
+    await assert.rejects(getDoc(doc(bob.db, 'check_ins', id)));
+  });
+
+  test('gizli check-in kutusu: yalnızca sahibi, yalnızca listedekilere ve yalnızca gizli paylaşım için', async () => {
+    const { alice, bob, eve } = await trio();
+    const id = await closeCheckIn(alice);
+    await assert.rejects(deliver(alice, eve.uid, id), 'listede olmayan');
+    await assert.rejects(deliver(eve, bob.uid, id), 'sahibi olmayan');
+    await checkInBatch(alice, { points: 0 });
+    await assert.rejects(deliver(alice, bob.uid, (await profileOf(alice)).lastCheckInId), 'açık paylaşım');
+    await deliver(alice, bob.uid, id);
+    const box = await getDocs(query(collection(bob.db, 'users', bob.uid, 'close_feed'), orderBy('createdAt', 'desc')));
+    assert.deepEqual(box.docs.map((d) => [d.id, d.data().ownerId]), [[id, alice.uid]]);
+    await assert.rejects(getDocs(collection(eve.db, 'users', bob.uid, 'close_feed')), 'başkasının kutusu');
+    await deleteDoc(feedRef(bob, bob.uid, id));
+  });
+
+  test('görünürlük alanı zorunlu ve yalnızca public/close', async () => {
+    const { alice } = await trio();
+    await assert.rejects(checkInBatch(alice, { points: 0, visibility: undefined }), 'görünürlük yok');
+    await assert.rejects(checkInBatch(alice, { points: 0, visibility: 'arkadas' }), 'bilinmeyen değer');
+    await assert.rejects(checkInBatch(alice, { points: 0, visibility: 'close', audience: ['x'] }), 'fazla alan');
+  });
+
+  test('gizli check-in: listede olmayan beğenemez, yorumları okuyamaz', async () => {
+    const { alice, bob, eve } = await trio();
+    const id = await closeCheckIn(alice);
+    const like = (user) => {
+      const batch = writeBatch(user.db);
+      batch.set(doc(user.db, 'check_ins', id, 'likes', user.uid), { createdAt: serverTimestamp() });
+      batch.update(doc(user.db, 'check_ins', id), { likeCount: increment(1) });
+      return batch.commit();
+    };
+    await assert.rejects(like(eve), 'beğeni');
+    await like(bob);
+    await assert.rejects(getDocs(collection(eve.db, 'check_ins', id, 'likes')), 'beğenileri okuma');
+    await assert.rejects(getDocs(collection(eve.db, 'check_ins', id, 'comments')), 'yorumları okuma');
+    await assert.rejects(
+      getDocs(query(collectionGroup(eve.db, 'comments'), where('userId', '==', bob.uid))),
+      'başkasının yorumları (koleksiyon grubu)'
+    );
+    await getDocs(query(collectionGroup(eve.db, 'comments'), where('userId', '==', eve.uid)));
+  });
+
+  test('eski check-in: sahibi visibility: public ekler, başkası ekleyemez, gizliye çevrilemez', async () => {
+    const { alice, eve } = await trio();
+    const id = `eski-${Date.now()}`;
+    await adminSet(`check_ins/${id}`, {
+      userId: alice.uid, locationId: 'galata', locationName: 'Galata Kulesi', note: '', points: 0,
+    });
+    await getDoc(doc(eve.db, 'check_ins', id)); // alanı olmayan kayıt tek tek herkese açık
+    await assert.rejects(getDocs(byOwner(eve, alice.uid)), 'ama filtresiz sorguyla listelenmez');
+    await assert.rejects(updateDoc(doc(eve.db, 'check_ins', id), { visibility: 'public' }), 'başkası');
+    await assert.rejects(updateDoc(doc(alice.db, 'check_ins', id), { visibility: 'close' }), 'gizliye');
+    await updateDoc(doc(alice.db, 'check_ins', id), { visibility: 'public' });
+    await assert.rejects(updateDoc(doc(alice.db, 'check_ins', id), { visibility: 'public' }), 'ikinci kez');
+  });
+
+  test('yakın arkadaş bildirimi: yalnızca listedekilere, check-in sahibi tarafından', async () => {
+    const { alice, bob, eve } = await trio();
+    await checkInBatch(alice, { points: 0 });
+    const id = (await profileOf(alice)).lastCheckInId;
+    const notice = (overrides = {}) => ({
+      type: 'close_checkin', actorId: alice.uid, actorName: 'Alice', targetId: id,
+      targetName: 'Galata Kulesi', read: false, createdAt: serverTimestamp(), ...overrides,
+    });
+    const inbox = (user, ownerUid) => doc(user.db, 'users', ownerUid, 'notifications', `close_${id}`);
+    await assert.rejects(setDoc(inbox(alice, eve.uid), notice()), 'listede olmayan');
+    await assert.rejects(setDoc(inbox(alice, bob.uid), notice({ targetName: 'Başka Yer' })), 'yanlış mekan');
+    await assert.rejects(
+      setDoc(inbox(eve, bob.uid), notice({ actorId: eve.uid, actorName: 'Eve' })),
+      'check-in sahibi olmayan'
+    );
+    await setDoc(inbox(alice, bob.uid), notice());
+    assert.equal((await getDoc(inbox(bob, bob.uid))).data().type, 'close_checkin');
+  });
+});
+
+describe('sorgu kuralları: varsayılan değerli alanlar', () => {
+  test('gezi planları filtresiz sorguyla listelenemez', async () => {
+    const alice = await newUser('Alice');
+    const eve = await newUser('Eve');
+    await setDoc(doc(alice.db, 'planned_trips', `gizli-${Date.now()}`), {
+      userId: alice.uid, title: 'Gizli gezi', date: '2026-12-31', locationIds: ['galata'],
+      locationNames: ['Galata Kulesi'], note: '', createdAt: serverTimestamp(),
+    });
+    const result = await getDocs(query(collection(eve.db, 'planned_trips'))).then(
+      (r) => r.docs.map((d) => d.data().userId),
+      (e) => e.code
+    );
+    assert.equal(result, 'permission-denied', `sızan planlar: ${JSON.stringify(result)}`);
   });
 });

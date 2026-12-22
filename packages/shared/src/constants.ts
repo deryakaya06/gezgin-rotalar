@@ -28,6 +28,12 @@ export const REPORT_REASONS = {
 /** Bir check-in'de etiketlenebilecek en fazla kişi; firestore.rules aynı sınırı uygular. */
 export const MAX_CHECKIN_TAGS = 5;
 
+/**
+ * Yakın Arkadaşlar listesindeki en fazla kişi. Gizli check-in'ler ve "check-in yaptı"
+ * bildirimleri bu kişilerin her birine ayrı yazıldığı için liste küçük tutulur.
+ */
+export const MAX_CLOSE_FRIENDS = 20;
+
 /** Bir gezi planındaki en fazla durak; firestore.rules aynı sınırı uygular. */
 export const MAX_TRIP_STOPS = 10;
 

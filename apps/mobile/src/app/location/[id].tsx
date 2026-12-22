@@ -17,6 +17,7 @@ import {
   MAX_CHECKIN_TAGS,
   MAX_PLACE_INVITES,
   POINTS_PER_CHECKIN,
+  type CheckInVisibility,
   type Location,
   type UserProfile,
   type WithId,
@@ -33,6 +34,7 @@ import { Card } from '@/components/ui/card';
 import { Chip } from '@/components/ui/chip';
 import { Tag } from '@/components/ui/tag';
 import { TextField } from '@/components/ui/text-field';
+import { VisibilityPicker } from '@/components/visibility-picker';
 import { ContentColumn, OnPhoto, Radius, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth';
 import { useRecommender } from '@/hooks/use-recommender';
@@ -40,6 +42,7 @@ import { useScrollToInput } from '@/hooks/use-scroll-to-input';
 import { useTheme } from '@/hooks/use-theme';
 import { checkForNewBadges } from '@/services/badges';
 import { createCheckIn } from '@/services/checkins';
+import { subscribeCloseFriends } from '@/services/close-friends';
 import { inviteToPlace } from '@/services/invites';
 import { directionsUrl, fetchLocation } from '@/services/locations';
 import { fetchFollowList } from '@/services/users';
@@ -82,6 +85,8 @@ export default function LocationDetailScreen() {
   const [saving, setSaving] = useState<false | 'uploading' | 'saving'>(false);
   const [following, setFollowing] = useState<WithId<UserProfile>[]>([]);
   const [taggedIds, setTaggedIds] = useState<string[]>([]);
+  const [visibility, setVisibility] = useState<CheckInVisibility>('public');
+  const [closeIds, setCloseIds] = useState<string[] | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteIds, setInviteIds] = useState<string[]>([]);
   const [inviting, setInviting] = useState(false);
@@ -111,6 +116,18 @@ export default function LocationDetailScreen() {
       .then(setFollowing)
       .catch((error) => console.log('Takip listesi alınamadı:', error.message));
   }, [uid]);
+
+  useEffect(() => {
+    if (!uid) return;
+    return subscribeCloseFriends(uid, setCloseIds, (error) =>
+      console.log('Yakın Arkadaşlar alınamadı:', error.message)
+    );
+  }, [uid]);
+
+  // Gizli check-in'i yalnızca Yakın Arkadaşlar görebildiği için yalnızca onlar etiketlenebilir.
+  const tagCandidates =
+    visibility === 'close' ? following.filter((person) => closeIds?.includes(person.id)) : following;
+  const effectiveTags = taggedIds.filter((tagId) => tagCandidates.some((person) => person.id === tagId));
 
   function toggleTag(personId: string) {
     setTaggedIds((prev) =>
@@ -178,14 +195,16 @@ export default function LocationDetailScreen() {
     }
 
     setSaving('saving');
-    createCheckIn(
-      user.uid,
-      { id: location.id, name: location.name },
-      note.trim(),
+    createCheckIn({
+      uid: user.uid,
+      actorName: profile?.displayName ?? 'Bir Gezgin',
+      location: { id: location.id, name: location.name },
+      note: note.trim(),
       photoUrl,
-      profile ? { actorName: profile.displayName, userIds: taggedIds } : undefined
-    )
-      .then((points) => {
+      taggedIds: effectiveTags,
+      visibility,
+    })
+      .then(({ points }) => {
         setMessage(
           points > 0
             ? `Check-in başarılı! +${points} puan kazandın.`
@@ -420,23 +439,31 @@ export default function LocationDetailScreen() {
                 multiline
                 {...inputProps}
               />
-              {following.length > 0 ? (
+              {tagCandidates.length > 0 ? (
                 <>
                   <ThemedText type="smallBold">
-                    Birlikte gittiklerin ({taggedIds.length}/{MAX_CHECKIN_TAGS})
+                    Birlikte gittiklerin ({effectiveTags.length}/{MAX_CHECKIN_TAGS})
                   </ThemedText>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tagChips}>
-                    {following.map((person) => (
+                    {tagCandidates.map((person) => (
                       <Chip
                         key={person.id}
                         label={person.displayName}
-                        selected={taggedIds.includes(person.id)}
+                        selected={effectiveTags.includes(person.id)}
                         onPress={() => toggleTag(person.id)}
                       />
                     ))}
                   </ScrollView>
                 </>
               ) : null}
+              <ThemedText type="smallBold">Kimler görsün?</ThemedText>
+              <VisibilityPicker
+                value={visibility}
+                onChange={setVisibility}
+                closeCount={closeIds?.length ?? null}
+                onManage={() => router.push('/settings/close-friends')}
+                disabled={!!saving}
+              />
               <Button
                 title={
                   saving === 'uploading'

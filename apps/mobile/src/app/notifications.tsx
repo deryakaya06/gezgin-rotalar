@@ -34,6 +34,7 @@ function describe(item: NotificationItem): { icon: IconName; title: string; body
   }
   if (type === 'trip_joined') return { icon: 'people-outline', title: `${actorName} "${targetName}" gezine katıldı.` };
   if (type === 'place_invite') return { icon: 'paper-plane-outline', title: `${actorName} seni ${targetName} için davet etti: "Buraya gidelim mi?"` };
+  if (type === 'close_checkin') return { icon: 'star-outline', title: `${actorName} ${targetName} mekanında check-in yaptı.` };
   if (type === 'comment') return { icon: 'chatbubble-outline', title: `${actorName} ${targetName} paylaşımına yorum yaptı.` };
   if (type === 'suggestion_approved') {
     return { icon: 'checkmark-circle-outline', title: `"${targetName}" önerin onaylandı ve mekanlara eklendi.` };
@@ -73,7 +74,7 @@ export default function NotificationsScreen() {
       router.push({ pathname: '/location/[id]', params: { id: item.data.locationId } });
     } else if (item.data.type === 'follow') {
       router.push({ pathname: '/user/[id]', params: { id: item.data.actorId } });
-    } else if (item.data.type === 'tag' || item.data.type === 'comment') {
+    } else if (item.data.type === 'tag' || item.data.type === 'comment' || item.data.type === 'close_checkin') {
       router.push({ pathname: '/check-in/[id]', params: { id: item.data.targetId } });
     } else if (item.data.type === 'trip_invite') {
       router.push('/calendar');

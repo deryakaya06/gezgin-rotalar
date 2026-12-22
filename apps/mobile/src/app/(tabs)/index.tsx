@@ -97,7 +97,7 @@ export default function HomeScreen() {
       if (latestLoad.current) latestLoad.current.cancelled = true;
       latestLoad.current = signal;
       if (pull) setRefreshing(true);
-      fetchFeed(mode, queryUserIds, {
+      fetchFeed(uid, mode, queryUserIds, {
         size: filtered ? FILTERED_FEED_SIZE : FEED_SIZE,
         since: rangeStart(range),
       })

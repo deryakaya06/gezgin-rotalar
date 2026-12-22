@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, useColorScheme, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Constants from 'expo-constants';
@@ -12,6 +13,7 @@ import { useAuth } from '@/context/auth';
 import { auth } from '@/firebase';
 import { useBlockedUsers } from '@/hooks/use-blocked-users';
 import { useTheme } from '@/hooks/use-theme';
+import { subscribeCloseFriends } from '@/services/close-friends';
 import { confirmAction } from '@/utils/confirm';
 
 export default function SettingsScreen() {
@@ -20,6 +22,13 @@ export default function SettingsScreen() {
   const scheme = useColorScheme();
   const router = useRouter();
   const { ids: blockedIds } = useBlockedUsers();
+  const [closeCount, setCloseCount] = useState(0);
+  const uid = user?.uid;
+
+  useEffect(() => {
+    if (!uid) return;
+    return subscribeCloseFriends(uid, (ids) => setCloseCount(ids.length));
+  }, [uid]);
 
   async function logout() {
     const ok = await confirmAction('Çıkış yapılsın mı?', `${user?.email ?? 'Hesabın'} oturumu kapatılacak.`, 'Çıkış Yap');
@@ -53,6 +62,12 @@ export default function SettingsScreen() {
 
       <SettingsSection title="Kimler görebilir">
         <SettingsRow icon="lock-closed-outline" label="Gizlilik" onPress={() => router.push('/settings/privacy')} />
+        <SettingsRow
+          icon="star-outline"
+          label="Yakın Arkadaşlar"
+          value={closeCount ? String(closeCount) : undefined}
+          onPress={() => router.push('/settings/close-friends')}
+        />
         <SettingsRow
           icon="ban-outline"
           label="Engellenenler"

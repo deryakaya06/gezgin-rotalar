@@ -2,16 +2,7 @@ import { useEffect, useState } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import {
-  collection,
-  doc,
-  getDocs,
-  limit,
-  onSnapshot,
-  orderBy,
-  query,
-  where,
-} from 'firebase/firestore';
+import { doc, onSnapshot } from 'firebase/firestore';
 import { COLLECTIONS, type CheckIn, type UserProfile, type WithId } from '@repo/shared';
 
 import { BadgeShelf } from '@/components/badge-shelf';
@@ -24,13 +15,17 @@ import { ThemedView } from '@/components/themed-view';
 import { BackButton } from '@/components/ui/back-button';
 import { Card } from '@/components/ui/card';
 import { ContentColumn, Spacing } from '@/constants/theme';
+import { useAuth } from '@/context/auth';
 import { db } from '@/firebase';
 import { useBlockedUsers } from '@/hooks/use-blocked-users';
 import { useFollow } from '@/hooks/use-follow';
+import { fetchUserCheckIns } from '@/services/feed';
 import { formatDate } from '@/utils/format';
 
 export default function UserProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { user } = useAuth();
+  const viewerUid = user?.uid;
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [checkIns, setCheckIns] = useState<WithId<CheckIn>[]>([]);
@@ -50,26 +45,19 @@ export default function UserProfileScreen() {
   }, [id]);
 
   useEffect(() => {
-    if (!id) return;
-    const q = query(
-      collection(db, COLLECTIONS.checkIns),
-      where('userId', '==', id),
-      orderBy('createdAt', 'desc'),
-      limit(20)
-    );
-    getDocs(q)
-      .then((snapshot) => {
-        setCheckIns(
-          snapshot.docs.map((docItem) => ({
-            id: docItem.id,
-            ...(docItem.data() as CheckIn),
-          }))
-        );
+    if (!id || !viewerUid) return;
+    let cancelled = false;
+    fetchUserCheckIns(viewerUid, id, 20)
+      .then((list) => {
+        if (!cancelled) setCheckIns(list);
       })
       .catch((error) => {
         console.log('Check-in\'ler alınamadı:', error.message);
       });
-  }, [id]);
+    return () => {
+      cancelled = true;
+    };
+  }, [id, viewerUid]);
 
   return (
     <ThemedView style={styles.container}>

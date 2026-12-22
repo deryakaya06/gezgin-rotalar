@@ -98,6 +98,7 @@ function RootNavigator() {
           <Stack.Screen name="settings/security" />
           <Stack.Screen name="settings/privacy" />
           <Stack.Screen name="settings/blocked" />
+          <Stack.Screen name="settings/close-friends" />
         </Stack.Protected>
 
         <Stack.Protected guard={!user}>

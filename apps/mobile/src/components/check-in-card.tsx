@@ -65,6 +65,11 @@ export function CheckInCard({
       >
         <Tag label={item.locationName} tone="accent" />
       </Pressable>
+      {item.visibility === 'close' ? (
+        <View style={styles.closeRow} accessibilityLabel="Yalnızca Yakın Arkadaşlar görebilir">
+          <Tag label="★ Yakın Arkadaşlar" tone="highlight" />
+        </View>
+      ) : null}
 
       {item.taggedNames.length > 0 ? (
         <ThemedText type="caption" themeColor="textSecondary">
@@ -106,6 +111,7 @@ const styles = StyleSheet.create({
   topRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   headerRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
   headerText: { flex: 1 },
+  closeRow: { flexDirection: 'row' },
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   actions: { flexDirection: 'row', alignItems: 'center', gap: Spacing.four },
   commentButton: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: Spacing.one },

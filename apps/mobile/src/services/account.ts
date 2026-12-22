@@ -154,7 +154,15 @@ async function runDeletion(user: User, password: string, onStep: (step: Deletion
 
   // 5. Profilin alt koleksiyonları ve profilin kendisi.
   onStep('profil');
-  for (const sub of ['notifications', 'notification_state', 'blocked', 'badges', 'visits']) {
+  for (const sub of [
+    'notifications',
+    'notification_state',
+    'blocked',
+    'badges',
+    'visits',
+    'close_friends',
+    'close_feed',
+  ]) {
     await deleteAll(await refsOf([COLLECTIONS.users, uid, sub]));
   }
   await deleteAll([doc(db, COLLECTIONS.users, uid)]);

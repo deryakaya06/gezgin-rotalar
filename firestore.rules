@@ -23,6 +23,36 @@ service cloud.firestore {
       return /databases/$(database)/documents/check_ins/$(id);
     }
 
+    function closeFriendPath(uid, friendId) {
+      return /databases/$(database)/documents/users/$(uid)/close_friends/$(friendId);
+    }
+
+    // Gizlilik modu: 'close' check-in'leri yalnızca sahibi, sahibinin şu anki Yakın Arkadaşlar
+    // listesindekiler ve admin görür (listeden çıkan kişi eski gizli paylaşımları da göremez).
+    // Alanı olmayan eski kayıtlar herkese açıktır. Bu koşul yalnızca tek belge okumasında
+    // kullanılır; sorgular için canListCheckIn.
+    function canReadCheckIn(data) {
+      return signedIn() && (
+        data.get('visibility', 'public') == 'public'
+        || data.userId == request.auth.uid
+        || exists(closeFriendPath(data.userId, request.auth.uid))
+        || isAdmin()
+      );
+    }
+
+    // Sorgular gizli paylaşımları hiç döndürmez (yalnızca herkese açıklar ve kişinin kendi
+    // paylaşımları). Yakın arkadaşlar gizli paylaşımları close_feed kutularından bulup tek tek okur.
+    // Burada data.get('visibility', 'public') KULLANILMAZ: varsayılan değer, alanı olmayan belge
+    // koşulu sağlayabileceği için filtresiz sorguları geçirir (emülator testinde gizli kayıt sızdı).
+    // Bu yüzden eski kayıtlar sorgularda ancak visibility: 'public' eklenince görünür.
+    function canListCheckIn(data) {
+      return signedIn() && (
+        data.visibility == 'public'
+        || data.userId == request.auth.uid
+        || isAdmin()
+      );
+    }
+
     function locationPath(id) {
       return /databases/$(database)/documents/locations/$(id);
     }
@@ -76,6 +106,19 @@ service cloud.firestore {
         && uid in checkIn.get('taggedUserIds', [])
         && checkIn.locationName == data.targetName
         && exists(followingPath(request.auth.uid, uid));
+    }
+
+    // Check-in'i yapan, Yakın Arkadaşlar listesindekilere "X mekanında check-in yaptı" der.
+    // Check-in'den sonra ayrı bir batch'te yazılır (check-in batch'inin okuma sınırını aşmamak için).
+    function isCloseCheckInNotification(uid, notificationId) {
+      let data = request.resource.data;
+      let checkIn = get(checkInPath(data.targetId)).data;
+      return data.type == 'close_checkin'
+        && notificationId == 'close_' + data.targetId
+        && uid != request.auth.uid
+        && checkIn.userId == request.auth.uid
+        && checkIn.locationName == data.targetName
+        && exists(closeFriendPath(request.auth.uid, uid));
     }
 
     // Admin, bekleyen öneriyi aynı batch'te onaylayıp reddederken sahibine haber verir.
@@ -466,6 +509,7 @@ service cloud.firestore {
             || isTripJoinedNotification(uid, notificationId)
             || isPlaceInviteNotification(uid, notificationId)
             || isCommentNotification(uid, notificationId)
+            || isCloseCheckInNotification(uid, notificationId)
           );
         allow update: if isOwner(uid)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
@@ -482,6 +526,32 @@ service cloud.firestore {
           && stateId == 'announcements'
           && request.resource.data.keys().hasOnly(['lastSeenAt'])
           && request.resource.data.lastSeenAt == request.time;
+      }
+
+      // Yakın Arkadaşlar listesi (Instagram'daki gibi): listeyi yalnızca sahibi görür ve düzenler;
+      // yalnızca takip ettiği kişileri ekler. Gizli check-in'ler bu listedekilere açılır.
+      match /close_friends/{friendId} {
+        allow read, delete: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && friendId != uid
+          && exists(followingPath(uid, friendId))
+          && request.resource.data.keys().hasOnly(['createdAt'])
+          && request.resource.data.createdAt == request.time;
+      }
+
+      // close_feed/{checkInId}: kişiyi Yakın Arkadaşlar'a ekleyenlerin gizli check-in'leri.
+      // Check-in sahibi, check-in'den sonra listesindekilerin kutusuna yazar; kutuyu sahibi okur
+      // ve temizler. Check-in'in kendisi yine canReadCheckIn ile korunur.
+      match /close_feed/{checkInId} {
+        allow read, delete: if isOwner(uid);
+        allow create: if signedIn()
+          && uid != request.auth.uid
+          && request.resource.data.keys().hasOnly(['ownerId', 'createdAt'])
+          && request.resource.data.ownerId == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && get(checkInPath(checkInId)).data.userId == request.auth.uid
+          && get(checkInPath(checkInId)).data.visibility == 'close'
+          && exists(closeFriendPath(request.auth.uid, uid));
       }
 
       // Engellenenler listesi özeldir; karşı taraf engellendiğini göremez.
@@ -822,14 +892,20 @@ service cloud.firestore {
     }
 
     match /check_ins/{checkInId} {
-      allow read: if signedIn();
+      // Liste sorguları da bu koşulu kanıtlamalıdır: herkese açıklar için
+      // where('visibility', '==', 'public') ya da (kendi paylaşımları için) where('userId', '==', uid).
+      // Silinmiş paylaşımın tek tek okunması serbesttir (uygulama "paylaşım silinmiş" gösterir).
+      // Bu istisna list'e konmaz: sorgularda gizli kayıtları açığa çıkarırdı.
+      allow get: if (signedIn() && resource == null) || canReadCheckIn(resource.data);
+      allow list: if canListCheckIn(resource.data);
 
       allow create: if signedIn()
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.keys().hasOnly([
           'userId', 'locationId', 'locationName', 'note', 'points', 'createdAt', 'photoUrl',
-          'taggedUserIds'
+          'taggedUserIds', 'visibility'
         ])
+        && request.resource.data.visibility in ['public', 'close']
         // packages/shared/src/constants.ts MAX_CHECKIN_TAGS ile aynı olmalı.
         && request.resource.data.get('taggedUserIds', []) is list
         && request.resource.data.get('taggedUserIds', []).size() <= 5
@@ -856,7 +932,14 @@ service cloud.firestore {
       // yapanın beğeni kaydı eklenmiş/silinmiş olmalı. Yorum: yalnızca ±1 ve lastCommentId'deki
       // yorum aynı batch'te eklenmiş/silinmiş olmalı (kim ekleyip silebileceğini yorum kuralı denetler).
       allow update: if signedIn() && (
+        // Gizlilik modundan önceki kayıtlar: sahibi ya da admin visibility: 'public' ekler.
         (
+          !('visibility' in resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['visibility'])
+          && request.resource.data.visibility == 'public'
+          && (resource.data.userId == request.auth.uid || isAdmin())
+        )
+        || (
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likeCount'])
           && (
             (
@@ -902,8 +985,9 @@ service cloud.firestore {
       // check_ins/{id}/likes/{uid}: kullanıcı yalnızca kendi beğenisini ekler/siler;
       // sayaç aynı batch'te güncellenmelidir.
       match /likes/{likerId} {
-        allow read: if signedIn();
+        allow read: if canReadCheckIn(get(checkInPath(checkInId)).data);
         allow create: if isOwner(likerId)
+          && canReadCheckIn(get(checkInPath(checkInId)).data)
           && request.resource.data.keys().hasOnly(['createdAt'])
           && request.resource.data.createdAt == request.time
           && getAfter(checkInPath(checkInId)).data.likeCount
@@ -916,12 +1000,12 @@ service cloud.firestore {
           || isCheckInOwnerDeletingAccount(checkInId);
       }
 
-      // check_ins/{id}/comments/{commentId}: herkes okur. Yazan kendi adıyla yazar; paylaşımın
+      // check_ins/{id}/comments/{commentId}: paylaşımı görebilen okur. Yazan kendi adıyla yazar; paylaşımın
       // sahibiyle arasında engel olmamalıdır. Yorumu yazan, paylaşımın sahibi veya admin siler.
       // Her iki durumda da check-in'deki commentCount aynı batch'te ±1 değişmelidir.
       match /comments/{commentId} {
-        allow read: if signedIn();
-        allow create: if signedIn()
+        allow read: if canReadCheckIn(get(checkInPath(checkInId)).data);
+        allow create: if canReadCheckIn(get(checkInPath(checkInId)).data)
           && request.resource.data.keys().hasOnly(['userId', 'userName', 'text', 'createdAt'])
           && request.resource.data.keys().hasAll(['userId', 'userName', 'text', 'createdAt'])
           && request.resource.data.userId == request.auth.uid
@@ -952,8 +1036,9 @@ service cloud.firestore {
     }
 
     // Hesap silme: kişinin başka paylaşımlara yazdığı yorumlar collectionGroup sorgusuyla bulunur.
+    // Koleksiyon grubu sorgusu yalnızca kişinin kendi yorumları için (hesap silme).
     match /{path=**}/comments/{commentId} {
-      allow read: if signedIn();
+      allow read: if signedIn() && resource.data.userId == request.auth.uid;
     }
 
     /** İsteği yapan kişi hesabını siliyor (profilinde deleting işareti var). */

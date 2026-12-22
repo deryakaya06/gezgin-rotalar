@@ -5,6 +5,7 @@ import { COLLECTIONS, type UserProfile } from '@repo/shared';
 
 import { auth, db } from '@/firebase';
 import { isAccountDeletionInProgress } from '@/services/account';
+import { migrateLegacyVisibilityOnce } from '@/services/checkins';
 import {
   createUserProfile,
   fallbackDisplayName,
@@ -91,6 +92,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           searchNameSynced = true;
           syncSearchName(user.uid, data as UserProfile)?.catch((error) => {
             console.log('Arama alanı güncellenemedi:', error.message);
+          });
+          // Gizlilik modundan önceki check-in'ler herkese açık olarak işaretlenir (bir kez).
+          migrateLegacyVisibilityOnce(user.uid).catch((error) => {
+            console.log("Eski check-in'ler taşınamadı:", error.message);
           });
         }
       },

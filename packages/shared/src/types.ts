@@ -67,6 +67,14 @@ export type Location = {
   coverPhotoSource?: string;
 };
 
+export type CheckInVisibility = 'public' | 'close';
+
+/** users/{uid}/close_feed/{checkInId} — Yakın Arkadaşlar listesine ekleyenlerin gizli check-in'leri. */
+export type CloseFeedEntry = {
+  ownerId: string;
+  createdAt: FirestoreTimestamp | null;
+};
+
 /** check_ins/{id} */
 export type CheckIn = {
   userId: string;
@@ -79,6 +87,11 @@ export type CheckIn = {
   photoUrl?: string;
   /** Beğeni sayısı; check_ins/{id}/likes alt koleksiyonuyla aynı batch'te güncellenir. */
   likeCount?: number;
+  /**
+   * public: herkes; close: yalnızca paylaşanın Yakın Arkadaşlar listesi (gizlilik modu).
+   * Sprint 9'dan önceki kayıtlarda yoktur (herkese açık sayılır).
+   */
+  visibility?: CheckInVisibility;
   /** Check-in'de etiketlenen, paylaşanın takip ettiği kişiler. */
   taggedUserIds?: string[];
   /** Yorum sayısı; check_ins/{id}/comments alt koleksiyonuyla aynı batch'te güncellenir. */
@@ -172,13 +185,14 @@ export type NotificationType =
   | 'trip_invite'
   | 'trip_joined'
   | 'place_invite'
-  | 'comment';
+  | 'comment'
+  | 'close_checkin';
 
 /**
  * users/{uid}/notifications/{id} — yalnızca sahibi okur. id tekrarı önler:
  * follow_{actorId}, tag_{checkInId}, suggestion_{suggestionId}, trip_{tripId},
  * tripjoin_{tripId}_{actorId}, place_{locationId}_{actorId}_{yyyymmdd (UTC)},
- * comment_{commentId}.
+ * comment_{commentId}, close_{checkInId}.
  */
 export type AppNotification = {
   type: NotificationType;
@@ -186,10 +200,10 @@ export type AppNotification = {
   actorName: string;
   /**
    * tag/comment: check-in id, suggestion_*: öneri id, trip_*: plan id,
-   * place_invite: mekan id, follow: boş.
+   * place_invite: mekan id, close_checkin: check-in id, follow: boş.
    */
   targetId: string;
-  /** tag/comment/place_invite: mekan adı, suggestion_*: önerilen mekan, trip_*: plan adı, follow: boş. */
+  /** tag/comment/place_invite/close_checkin: mekan adı, suggestion_*: önerilen mekan, trip_*: plan adı, follow: boş. */
   targetName: string;
   read: boolean;
   createdAt: FirestoreTimestamp | null;
