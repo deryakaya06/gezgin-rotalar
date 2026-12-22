@@ -10,6 +10,7 @@ import { ReportCheckInButton } from '@/components/report-check-in-button';
 import { ThemedText } from '@/components/themed-text';
 import { Card } from '@/components/ui/card';
 import { Tag } from '@/components/ui/tag';
+import { VoiceNotePlayer } from '@/components/voice-note';
 import { Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth';
 import { useTheme } from '@/hooks/use-theme';
@@ -80,6 +81,9 @@ export function CheckInCard({
       {item.photoUrl ? <CheckInPhoto url={item.photoUrl} /> : null}
 
       {item.note ? <ThemedText type="small">{item.note}</ThemedText> : null}
+      {item.voiceNoteUrl && item.voiceNoteSeconds ? (
+        <VoiceNotePlayer url={item.voiceNoteUrl} seconds={item.voiceNoteSeconds} />
+      ) : null}
 
       <View style={styles.footer}>
         <View style={styles.actions}>

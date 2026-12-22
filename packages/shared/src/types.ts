@@ -87,6 +87,10 @@ export type CheckIn = {
   points: number;
   /** Cloudinary'deki fotoğrafın adresi (https://res.cloudinary.com/...). */
   photoUrl?: string;
+  /** Cloudinary'deki sesli not (https://res.cloudinary.com/.../video/upload/...). */
+  voiceNoteUrl?: string;
+  /** Sesli notun süresi (saniye, 1–MAX_VOICE_NOTE_SECONDS); voiceNoteUrl ile birlikte yazılır. */
+  voiceNoteSeconds?: number;
   /** Beğeni sayısı; check_ins/{id}/likes alt koleksiyonuyla aynı batch'te güncellenir. */
   likeCount?: number;
   /**

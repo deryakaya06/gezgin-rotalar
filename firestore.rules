@@ -392,6 +392,27 @@ service cloud.firestore {
         && url.matches('https://res[.]cloudinary[.]com/' + cloudinaryCloudName() + '/image/upload/.+');
     }
 
+    // Sesli not: Cloudinary'de ses "video" kaynağı olarak saklanır.
+    function validVoiceUrl(url) {
+      return url is string
+        && url.size() <= 300
+        && url.matches('https://res[.]cloudinary[.]com/' + cloudinaryCloudName() + '/video/upload/.+');
+    }
+
+    // packages/shared/src/constants.ts MAX_VOICE_NOTE_SECONDS ile aynı olmalı.
+    function validVoiceNote(data) {
+      return ('voiceNoteUrl' in data) == ('voiceNoteSeconds' in data)
+        && (
+          !('voiceNoteUrl' in data)
+          || (
+            validVoiceUrl(data.voiceNoteUrl)
+            && data.voiceNoteSeconds is number
+            && data.voiceNoteSeconds >= 1
+            && data.voiceNoteSeconds <= 60
+          )
+        );
+    }
+
     function duplicateWindow() {
       return duration.value(24, 'h');
     }
@@ -962,9 +983,10 @@ service cloud.firestore {
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.keys().hasOnly([
           'userId', 'locationId', 'locationName', 'note', 'points', 'createdAt', 'photoUrl',
-          'taggedUserIds', 'visibility'
+          'taggedUserIds', 'visibility', 'voiceNoteUrl', 'voiceNoteSeconds'
         ])
         && request.resource.data.visibility in ['public', 'close']
+        && validVoiceNote(request.resource.data)
         // packages/shared/src/constants.ts MAX_CHECKIN_TAGS ile aynı olmalı.
         && request.resource.data.get('taggedUserIds', []) is list
         && request.resource.data.get('taggedUserIds', []).size() <= 5

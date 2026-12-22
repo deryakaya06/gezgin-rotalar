@@ -2005,3 +2005,32 @@ describe('sorgu kuralları: varsayılan değerli alanlar', () => {
     assert.equal(result, 'permission-denied', `sızan planlar: ${JSON.stringify(result)}`);
   });
 });
+
+describe('sesli not', () => {
+  const cloud = () =>
+    readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8').match(
+      /function cloudinaryCloudName\(\) \{\s*return '([^']+)'/
+    )[1];
+
+  test('Cloudinary ses adresi ve 1–60 saniye; ikisi birlikte yazılır', async () => {
+    const bob = await newUser('bob');
+    const url = `https://res.cloudinary.com/${cloud()}/video/upload/v1/not.m4a`;
+    await checkInBatch(bob, { points: 0, voiceNoteUrl: url, voiceNoteSeconds: 12 });
+    await assert.rejects(checkInBatch(bob, { points: 0, voiceNoteUrl: url }), 'süresiz');
+    await assert.rejects(checkInBatch(bob, { points: 0, voiceNoteSeconds: 5 }), 'adressiz');
+    await assert.rejects(checkInBatch(bob, { points: 0, voiceNoteUrl: url, voiceNoteSeconds: 61 }), 'çok uzun');
+    await assert.rejects(checkInBatch(bob, { points: 0, voiceNoteUrl: url, voiceNoteSeconds: 0 }), 'sıfır');
+    await assert.rejects(
+      checkInBatch(bob, { points: 0, voiceNoteUrl: 'https://kotu-site.com/not.m4a', voiceNoteSeconds: 5 }),
+      'başka site'
+    );
+    await assert.rejects(
+      checkInBatch(bob, {
+        points: 0,
+        voiceNoteUrl: `https://res.cloudinary.com/${cloud()}/image/upload/v1/not.jpg`,
+        voiceNoteSeconds: 5,
+      }),
+      'görsel adresi'
+    );
+  });
+});

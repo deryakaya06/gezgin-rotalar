@@ -38,6 +38,8 @@ export type NewCheckIn = {
   taggedIds?: string[];
   /** close: yalnızca Yakın Arkadaşlar görür (gizlilik modu). */
   visibility?: CheckInVisibility;
+  /** Cloudinary'ye yüklenmiş sesli not. */
+  voiceNote?: { url: string; seconds: number };
 };
 
 /**
@@ -53,6 +55,7 @@ export async function createCheckIn({
   photoUrl,
   taggedIds = [],
   visibility = 'public',
+  voiceNote,
 }: NewCheckIn) {
   const visitRef = doc(db, COLLECTIONS.users, uid, 'visits', location.id);
   const visit = await getDoc(visitRef);
@@ -74,6 +77,7 @@ export async function createCheckIn({
       visibility,
       createdAt: serverTimestamp(),
       ...(photoUrl ? { photoUrl } : {}),
+      ...(voiceNote ? { voiceNoteUrl: voiceNote.url, voiceNoteSeconds: voiceNote.seconds } : {}),
       ...(taggedIds.length ? { taggedUserIds: taggedIds } : {}),
     });
     batch.update(doc(db, COLLECTIONS.users, uid), {

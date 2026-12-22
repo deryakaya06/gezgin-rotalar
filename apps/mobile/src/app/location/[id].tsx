@@ -36,6 +36,7 @@ import { Chip } from '@/components/ui/chip';
 import { Tag } from '@/components/ui/tag';
 import { TextField } from '@/components/ui/text-field';
 import { VisibilityPicker } from '@/components/visibility-picker';
+import { VoiceNoteRecorder } from '@/components/voice-note';
 import { ContentColumn, OnPhoto, Radius, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth';
 import { useRecommender } from '@/hooks/use-recommender';
@@ -44,6 +45,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { checkForNewBadges } from '@/services/badges';
 import { createCheckIn } from '@/services/checkins';
 import { subscribeCloseFriends } from '@/services/close-friends';
+import { uploadVoiceNote, type RecordedVoiceNote } from '@/services/voice-notes';
 import { inviteToPlace } from '@/services/invites';
 import { directionsUrl, fetchLocation } from '@/services/locations';
 import { fetchFollowList } from '@/services/users';
@@ -85,6 +87,7 @@ export default function LocationDetailScreen() {
   const [note, setNote] = useState('');
   const [message, setMessage] = useState('');
   const [photo, setPhoto] = useState<PickedPhoto | null>(null);
+  const [voiceNote, setVoiceNote] = useState<RecordedVoiceNote | null>(null);
   const [saving, setSaving] = useState<false | 'uploading' | 'saving'>(false);
   const [following, setFollowing] = useState<WithId<UserProfile>[]>([]);
   const [taggedIds, setTaggedIds] = useState<string[]>([]);
@@ -204,6 +207,18 @@ export default function LocationDetailScreen() {
       }
     }
 
+    let voice: { url: string; seconds: number } | undefined;
+    if (voiceNote) {
+      setSaving('uploading');
+      try {
+        voice = { url: await uploadVoiceNote(voiceNote), seconds: voiceNote.seconds };
+      } catch (error: any) {
+        setMessage('Sesli not yüklenemedi: ' + error.message);
+        setSaving(false);
+        return;
+      }
+    }
+
     setSaving('saving');
     createCheckIn({
       uid: user.uid,
@@ -213,6 +228,7 @@ export default function LocationDetailScreen() {
       photoUrl,
       taggedIds: effectiveTags,
       visibility,
+      voiceNote: voice,
     })
       .then(({ points }) => {
         setMessage(
@@ -222,6 +238,7 @@ export default function LocationDetailScreen() {
         );
         setNote('');
         setPhoto(null);
+        setVoiceNote(null);
         setTaggedIds([]);
         // Bu check-in yeni bir rozet kazandırdıysa mesaja eklenir.
         checkForNewBadges(user.uid)
@@ -462,6 +479,9 @@ export default function LocationDetailScreen() {
                 multiline
                 {...inputProps}
               />
+              {isPhotoUploadConfigured ? (
+                <VoiceNoteRecorder value={voiceNote} onChange={setVoiceNote} disabled={!!saving} />
+              ) : null}
               {tagCandidates.length > 0 ? (
                 <>
                   <ThemedText type="smallBold">
@@ -490,7 +510,7 @@ export default function LocationDetailScreen() {
               <Button
                 title={
                   saving === 'uploading'
-                    ? 'Fotoğraf yükleniyor...'
+                    ? 'Yükleniyor...'
                     : saving === 'saving'
                       ? 'Kaydediliyor...'
                       : `Check-in Yap (+${POINTS_PER_CHECKIN} Puan)`

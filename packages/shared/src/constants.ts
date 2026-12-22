@@ -32,6 +32,9 @@ export const REPORT_REASONS = {
 /** Bir check-in'de etiketlenebilecek en fazla kişi; firestore.rules aynı sınırı uygular. */
 export const MAX_CHECKIN_TAGS = 5;
 
+/** Check-in sesli notunun en uzun süresi (saniye); firestore.rules aynı sınırı uygular. */
+export const MAX_VOICE_NOTE_SECONDS = 60;
+
 /**
  * Yakın Arkadaşlar listesindeki en fazla kişi. Gizli check-in'ler ve "check-in yaptı"
  * bildirimleri bu kişilerin her birine ayrı yazıldığı için liste küçük tutulur.
