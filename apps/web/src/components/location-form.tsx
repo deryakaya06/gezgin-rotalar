@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import type { Location, WithId } from '@repo/shared';
+import { LOCATION_TAGS, type Location, type LocationTag, type WithId } from '@repo/shared';
 
 import {
   CATEGORIES,
@@ -24,6 +24,7 @@ type FormState = {
   longitude: string;
   rating: string;
   isFree: boolean;
+  tags: string[];
   isSponsored: boolean;
   sponsorName: string;
   sponsorOffer: string;
@@ -43,6 +44,7 @@ function toForm(l?: Location): FormState {
     longitude: l?.coordinates ? String(l.coordinates.longitude) : '',
     rating: l?.rating !== undefined ? String(l.rating) : '',
     isFree: l?.isFree ?? false,
+    tags: l?.tags ?? [],
     isSponsored: l?.isSponsored ?? false,
     sponsorName: l?.sponsorInfo?.name ?? '',
     sponsorOffer: l?.sponsorInfo?.offer ?? '',
@@ -84,6 +86,7 @@ function toLocation(f: FormState): { location?: Location; errors: Record<string,
     name,
     description: f.description.trim(),
     isFree: f.isFree,
+    ...(f.tags.length ? { tags: f.tags } : {}),
     isSponsored: f.isSponsored,
     sponsorInfo: f.isSponsored
       ? {
@@ -231,6 +234,19 @@ export function LocationForm({ initial }: { initial: WithId<Location> | null }) 
           <input id="isFree" type="checkbox" checked={form.isFree} onChange={(e) => set('isFree', e.target.checked)} />
           Ücretsiz giriş
         </label>
+        {(Object.entries(LOCATION_TAGS) as [LocationTag, string][]).map(([tag, label]) => (
+          <label key={tag} className="check" htmlFor={`tag-${tag}`}>
+            <input
+              id={`tag-${tag}`}
+              type="checkbox"
+              checked={form.tags.includes(tag)}
+              onChange={(e) =>
+                set('tags', e.target.checked ? [...form.tags, tag] : form.tags.filter((t) => t !== tag))
+              }
+            />
+            {label} <span className="muted">(Kahve Kaşifi rozeti için)</span>
+          </label>
+        ))}
       </section>
 
       <section className={`card ${styles.section}`}>

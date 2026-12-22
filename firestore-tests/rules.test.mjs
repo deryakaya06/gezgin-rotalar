@@ -1328,15 +1328,23 @@ describe('rozetler', () => {
     return id;
   }
 
-  const award = (user, badgeId, evidence, ownerUid = user.uid) =>
-    setDoc(doc(user.db, 'users', ownerUid, 'badges', badgeId), { evidence, earnedAt: serverTimestamp() });
+  const BADGE_BONUS = 25;
+  /** apps/mobile/src/services/badges.ts claimNewBadges ile aynı batch: rozet + bonus puan. */
+  const award = (user, badgeId, evidence, { ownerUid = user.uid, bonus = BADGE_BONUS, withBonus = true } = {}) => {
+    const batch = writeBatch(user.db);
+    batch.set(doc(user.db, 'users', ownerUid, 'badges', badgeId), { evidence, earnedAt: serverTimestamp() });
+    if (withBonus) {
+      batch.update(doc(user.db, 'users', ownerUid), { totalPoints: increment(bonus), lastBadgeId: badgeId });
+    }
+    return batch.commit();
+  };
 
   test('İlk Adım ilk check-in\'den sonra alınır, önce alınamaz; başkası adına yazılamaz', async () => {
     const bob = await newUser('bob');
     const alice = await newUser('alice');
     await assert.rejects(award(bob, 'ilk-adim', []), 'henüz check-in yok');
     await checkInBatch(bob);
-    await assert.rejects(award(alice, 'ilk-adim', [], bob.uid), 'başkası adına');
+    await assert.rejects(award(alice, 'ilk-adim', [], { ownerUid: bob.uid }), 'başkası adına');
     await award(bob, 'ilk-adim', []);
     assert.ok((await getDoc(doc(alice.db, 'users', bob.uid, 'badges', 'ilk-adim'))).exists(), 'herkes görür');
   });
@@ -1437,6 +1445,71 @@ describe('rozetler', () => {
       memberIds: arrayUnion(ayse.uid),
     });
     await award(ayse, 'ekip', [ref.id]);
+  });
+
+  test('bonus puan: rozetle birlikte bir kez ve doğru miktarda', async () => {
+    const bob = await newUser('bob');
+    await checkInBatch(bob);
+    const before = (await profileOf(bob)).totalPoints;
+    await assert.rejects(award(bob, 'ilk-adim', [], { withBonus: false }), 'bonussuz rozet');
+    await assert.rejects(award(bob, 'ilk-adim', [], { bonus: 100 }), 'fazla bonus');
+    await assert.rejects(
+      updateDoc(doc(bob.db, 'users', bob.uid), { totalPoints: increment(BADGE_BONUS), lastBadgeId: 'kasif' }),
+      'rozetsiz bonus'
+    );
+    await award(bob, 'ilk-adim', []);
+    assert.equal((await profileOf(bob)).totalPoints, before + BADGE_BONUS);
+    await assert.rejects(
+      updateDoc(doc(bob.db, 'users', bob.uid), { totalPoints: increment(BADGE_BONUS), lastBadgeId: 'ilk-adim' }),
+      'aynı rozete ikinci bonus'
+    );
+  });
+
+  test('Kahve Kaşifi: üç farklı kahve etiketli mekan', async () => {
+    const bob = await newUser('bob');
+    const kahve = [];
+    for (let i = 0; i < 3; i++) {
+      const id = `${bob.uid}-kahve${i}`;
+      await rawSet(`locations/${id}`, {
+        name: { stringValue: id }, description: { stringValue: 'x' },
+        tags: { arrayValue: { values: [{ stringValue: 'kahve' }] } },
+      });
+      await rawSet(`users/${bob.uid}/visits/${id}`, {
+        lastAwardedAt: { timestampValue: new Date().toISOString() }, checkInId: { stringValue: 'eski' },
+      });
+      kahve.push(id);
+    }
+    const park = await visitedPlace(bob, `${bob.uid}-park`, 'Park', 'Fatih');
+    await assert.rejects(award(bob, 'kahve-kasifi', [kahve[0], kahve[1], park]), 'etiketsiz mekan');
+    await assert.rejects(award(bob, 'kahve-kasifi', [kahve[0], kahve[1], kahve[1]]), 'tekrar');
+    await award(bob, 'kahve-kasifi', kahve);
+  });
+
+  test('Gece Kuşu: İstanbul saatiyle 22.00–04.00 arası üç check-in', async () => {
+    const bob = await newUser('bob');
+    const alice = await newUser('alice');
+    // UTC 20:30 = İstanbul 23:30; UTC 00:15 = 03:15; UTC 19:10 = 22:10; UTC 12:00 = 15:00.
+    const n1 = await pastCheckIn(bob, `${bob.uid}-n1`, 'galata', Date.UTC(2026, 10, 10, 20, 30));
+    const n2 = await pastCheckIn(bob, `${bob.uid}-n2`, 'galata', Date.UTC(2026, 10, 12, 0, 15));
+    const n3 = await pastCheckIn(bob, `${bob.uid}-n3`, 'galata', Date.UTC(2026, 10, 13, 19, 10));
+    const day = await pastCheckIn(bob, `${bob.uid}-d1`, 'galata', Date.UTC(2026, 10, 14, 12));
+    const early = await pastCheckIn(bob, `${bob.uid}-d2`, 'galata', Date.UTC(2026, 10, 14, 1, 30)); // 04:30
+    const other = await pastCheckIn(alice, `${alice.uid}-n`, 'galata', Date.UTC(2026, 10, 10, 21));
+    await assert.rejects(award(bob, 'gece-kusu', [n1, n2, day]), 'gündüz');
+    await assert.rejects(award(bob, 'gece-kusu', [n1, n2, early]), 'sabah 04.30');
+    await assert.rejects(award(bob, 'gece-kusu', [n1, n2, other]), 'başkasının');
+    await assert.rejects(award(bob, 'gece-kusu', [n1, n2, n2]), 'tekrar');
+    await award(bob, 'gece-kusu', [n1, n2, n3]);
+  });
+
+  test('mekan etiketleri yalnızca bilinen değerler', async () => {
+    const admin = await newUser('admin');
+    await adminSet(`users/${admin.uid}`, {
+      displayName: 'admin', accountType: 'friends', totalPoints: 0, visitCount: 0, role: 'admin',
+    });
+    const place = { name: 'Kahveci', description: 'x', isFree: false, isSponsored: false, sponsorInfo: null };
+    await setDoc(doc(admin.db, 'locations', `etiket-${Date.now()}`), { ...place, tags: ['kahve'] });
+    await assert.rejects(setDoc(doc(admin.db, 'locations', `etiket2-${Date.now()}`), { ...place, tags: ['bar'] }));
   });
 });
 

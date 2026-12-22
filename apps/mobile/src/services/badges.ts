@@ -3,15 +3,17 @@ import {
   doc,
   getDoc,
   getDocs,
+  increment,
   limit,
   onSnapshot,
   orderBy,
   query,
   serverTimestamp,
-  setDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 import {
+  BADGE_BONUS_POINTS,
   BADGES,
   COLLECTIONS,
   evaluateBadge,
@@ -123,18 +125,25 @@ export async function claimNewBadges(
     const { evidence } = evaluateBadge(badge.id, data);
     return evidence ? [{ badge, evidence }] : [];
   });
-  const results = await Promise.allSettled(
-    candidates.map(({ badge, evidence }) =>
-      setDoc(doc(db, COLLECTIONS.users, uid, 'badges', badge.id), { evidence, earnedAt: serverTimestamp() })
-    )
-  );
-  results.forEach((r, i) => {
-    if (r.status === 'rejected') {
-      rejectedBadges.add(`${uid}|${candidates[i].badge.id}`);
-      console.log(`Rozet yazılamadı (${candidates[i].badge.id}):`, r.reason?.message);
+  // Her rozet, profildeki bonus puanla aynı batch'te yazılır. Aynı profil belgesini
+  // güncelledikleri için sırayla gönderilir.
+  const won: BadgeDefinition[] = [];
+  for (const { badge, evidence } of candidates) {
+    const batch = writeBatch(db);
+    batch.set(doc(db, COLLECTIONS.users, uid, 'badges', badge.id), { evidence, earnedAt: serverTimestamp() });
+    batch.update(doc(db, COLLECTIONS.users, uid), {
+      totalPoints: increment(BADGE_BONUS_POINTS),
+      lastBadgeId: badge.id,
+    });
+    try {
+      await batch.commit();
+      won.push(badge);
+    } catch (error) {
+      rejectedBadges.add(`${uid}|${badge.id}`);
+      console.log(`Rozet yazılamadı (${badge.id}):`, (error as Error).message);
     }
-  });
-  return candidates.filter((_, i) => results[i].status === 'fulfilled').map((c) => c.badge);
+  }
+  return won;
 }
 
 /** Kazanılmış rozetleri okuyup yenilerini yazar (ör. check-in'den sonra). */

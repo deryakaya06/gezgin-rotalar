@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type ComponentProps } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect } from 'expo-router';
-import { BADGES, evaluateBadge, type BadgeId, type BadgeStatus } from '@repo/shared';
+import { BADGE_BONUS_POINTS, BADGES, evaluateBadge, type BadgeId, type BadgeStatus } from '@repo/shared';
 
 import { ThemedText } from '@/components/themed-text';
 import { Card } from '@/components/ui/card';
@@ -97,14 +97,22 @@ export function BadgeShelf({ uid, own }: { uid: string; own: boolean }) {
                 <View
                   style={[
                     styles.medal,
-                    { backgroundColor: has ? theme.primary : theme.backgroundElement },
+                    {
+                      backgroundColor: has
+                        ? badge.themed
+                          ? theme.cta
+                          : theme.primary
+                        : badge.themed
+                          ? theme.highlightSoft
+                          : theme.backgroundElement,
+                    },
                     selected === badge.id && { borderColor: theme.highlight, borderWidth: 2 },
                   ]}
                 >
                   <Ionicons
                     name={badge.icon as IconName}
                     size={26}
-                    color={has ? theme.onPrimary : theme.textSecondary}
+                    color={has ? (badge.themed ? theme.onCta : theme.onPrimary) : badge.themed ? theme.highlight : theme.textSecondary}
                   />
                 </View>
                 <ThemedText type="caption" numberOfLines={1} themeColor={has ? undefined : 'textSecondary'}>
@@ -127,7 +135,7 @@ export function BadgeShelf({ uid, own }: { uid: string; own: boolean }) {
       )}
       {open && detail ? (
         <ThemedText type="small" themeColor="textSecondary" style={styles.detail}>
-          {detail.title}: {detail.description}
+          {detail.title}: {detail.description} (+{BADGE_BONUS_POINTS} puan)
           {earned.get(detail.id)
             ? ` · ${earned.get(detail.id)!.toLocaleDateString('tr-TR')} tarihinde kazanıldı`
             : own && statuses[detail.id]

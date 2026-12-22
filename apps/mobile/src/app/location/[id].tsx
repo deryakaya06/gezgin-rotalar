@@ -13,6 +13,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
+  BADGE_BONUS_POINTS,
   DUPLICATE_CHECKIN_WINDOW_HOURS,
   MAX_CHECKIN_TAGS,
   MAX_PLACE_INVITES,
@@ -216,7 +217,12 @@ export default function LocationDetailScreen() {
         // Bu check-in yeni bir rozet kazandırdıysa mesaja eklenir.
         checkForNewBadges(user.uid)
           .then((won) => {
-            if (won.length) setMessage((prev) => `${prev}\n🎉 Yeni rozet: ${won.map((b) => b.title).join(', ')}`);
+            if (won.length) {
+              setMessage(
+                (prev) =>
+                  `${prev}\n🎉 Yeni rozet: ${won.map((b) => b.title).join(', ')} (+${won.length * BADGE_BONUS_POINTS} puan)`
+              );
+            }
           })
           .catch((error) => console.log('Rozetler denetlenemedi:', error.message));
       })

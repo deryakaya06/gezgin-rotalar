@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { BADGES, evaluateBadge, type BadgeInputs } from './badges.ts';
+import { BADGES, evaluateBadge, isNightTime, type BadgeInputs } from './badges.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
 const BASE = Date.UTC(2026, 10, 10, 12);
@@ -13,6 +13,9 @@ const locations = new Map([
   ['m3', { category: 'Müze', district: 'Fatih' }],
   ['p1', { category: 'Park', district: 'Sarıyer' }],
   ['t1', { category: 'Tarihi', district: 'Fatih' }],
+  ['k1', { category: 'Sokak', district: 'Fatih', tags: ['kahve'] }],
+  ['k2', { category: 'Manzara', district: 'Beşiktaş', tags: ['kahve'] }],
+  ['k3', { category: 'Sokak', district: 'Kadıköy', tags: ['kahve'] }],
 ]);
 
 const empty: BadgeInputs = {
@@ -82,4 +85,26 @@ test('puan, takip ve ekip rozetleri', () => {
   assert.deepEqual(evaluateBadge('yuz-puan', { ...empty, totalPoints: 120 }), { progress: 100, target: 100, evidence: [] });
   assert.equal(evaluateBadge('sosyal', { ...empty, followingIds: ['e', 'd', 'c', 'b', 'a', 'f'] }).evidence!.length, 5);
   assert.deepEqual(evaluateBadge('ekip', { ...empty, joinedTripIds: ['t'] }).evidence, ['t']);
+});
+
+test('Kahve Kaşifi: kahve etiketli üç farklı mekan', () => {
+  const partial = evaluateBadge('kahve-kasifi', { ...empty, visitedLocationIds: ['k1', 'k2', 'p1'] });
+  assert.deepEqual([partial.progress, partial.evidence], [2, null]);
+  const done = evaluateBadge('kahve-kasifi', { ...empty, visitedLocationIds: ['k3', 'k1', 'k2', 'm1'] });
+  assert.deepEqual(done.evidence, ['k1', 'k2', 'k3']);
+});
+
+test('Gece Kuşu: İstanbul saatiyle 22.00–04.00', () => {
+  assert.equal(isNightTime(Date.UTC(2026, 10, 10, 19, 0)), true); // 22:00
+  assert.equal(isNightTime(Date.UTC(2026, 10, 10, 18, 59)), false); // 21:59
+  assert.equal(isNightTime(Date.UTC(2026, 10, 10, 0, 59)), true); // 03:59
+  assert.equal(isNightTime(Date.UTC(2026, 10, 10, 1, 0)), false); // 04:00
+  const checkIns = [
+    { id: 'a', locationId: 'm1', time: Date.UTC(2026, 10, 10, 20) },
+    { id: 'b', locationId: 'm1', time: Date.UTC(2026, 10, 11, 12) },
+    { id: 'c', locationId: 'm1', time: Date.UTC(2026, 10, 12, 23) },
+    { id: 'd', locationId: 'm1', time: Date.UTC(2026, 10, 13, 0, 30) },
+  ];
+  assert.deepEqual(evaluateBadge('gece-kusu', { ...empty, checkIns }).evidence, ['a', 'c', 'd']);
+  assert.equal(evaluateBadge('gece-kusu', { ...empty, checkIns: checkIns.slice(0, 2) }).progress, 1);
 });

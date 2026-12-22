@@ -233,6 +233,56 @@ service cloud.firestore {
         && visitedWithCategory(uid, ev[2], category);
     }
 
+    function visitedWithTag(uid, locationId, tag) {
+      return exists(visitPath(uid, locationId))
+        && tag in get(locationPath(locationId)).data.get('tags', []);
+    }
+
+    // Kahve Kaşifi gibi etiket rozetleri: etiketli üç farklı mekanda puanlı ziyaret.
+    function tagBadge(uid, ev, tag) {
+      return ev.size() == 3
+        && ev.toSet().size() == 3
+        && visitedWithTag(uid, ev[0], tag)
+        && visitedWithTag(uid, ev[1], tag)
+        && visitedWithTag(uid, ev[2], tag);
+    }
+
+    // İstanbul saatiyle (UTC+3, yaz saati yok) 22.00–04.00 arası.
+    function isNight(ts) {
+      let hour = (ts.hours() + 3) % 24;
+      return hour >= 22 || hour < 4;
+    }
+
+    // Gece Kuşu: kullanıcının gece yapılmış üç farklı check-in'i.
+    function nightBadge(uid, ev) {
+      let a = get(checkInPath(ev[0])).data;
+      let b = get(checkInPath(ev[1])).data;
+      let c = get(checkInPath(ev[2])).data;
+      return ev.size() == 3
+        && ev.toSet().size() == 3
+        && a.userId == uid && b.userId == uid && c.userId == uid
+        && isNight(a.createdAt) && isNight(b.createdAt) && isNight(c.createdAt);
+    }
+
+    // packages/shared/src/badges.ts BADGE_BONUS_POINTS ile aynı olmalı.
+    function badgeBonusPoints() {
+      return 25;
+    }
+
+    function badgePath(uid, badgeId) {
+      return /databases/$(database)/documents/users/$(uid)/badges/$(badgeId);
+    }
+
+    // Rozet kazanılırken aynı batch'te bonus puan: rozet bu batch'te ilk kez yazılıyor olmalı.
+    function isBadgeBonusUpdate(uid) {
+      let after = request.resource.data;
+      return after.diff(resource.data).affectedKeys().hasOnly(['totalPoints', 'lastBadgeId'])
+        && after.lastBadgeId is string
+        && after.totalPoints == resource.data.totalPoints + badgeBonusPoints()
+        && !exists(badgePath(uid, after.lastBadgeId))
+        && existsAfter(badgePath(uid, after.lastBadgeId));
+    }
+
     function districtOf(locationId) {
       return get(locationPath(locationId)).data.get('district', '');
     }
@@ -305,7 +355,9 @@ service cloud.firestore {
         || (badgeId == 'seri' && streakBadge(uid, ev))
         || (badgeId == 'maraton' && marathonBadge(uid, ev))
         || (badgeId == 'sosyal' && socialBadge(uid, ev))
-        || (badgeId == 'ekip' && ev.size() == 1 && uid in get(tripPath(ev[0])).data.get('memberIds', []));
+        || (badgeId == 'ekip' && ev.size() == 1 && uid in get(tripPath(ev[0])).data.get('memberIds', []))
+        || (badgeId == 'kahve-kasifi' && tagBadge(uid, ev, 'kahve'))
+        || (badgeId == 'gece-kusu' && nightBadge(uid, ev));
     }
 
     function likePath(checkInId, uid) {
@@ -354,8 +406,11 @@ service cloud.firestore {
       return data.keys().hasOnly([
           'name', 'description', 'district', 'category', 'coordinates', 'rating',
           'isFree', 'isSponsored', 'sponsorInfo', 'createdAt', 'updatedAt',
-          'coverPhotoUrl', 'coverPhotoCredit', 'coverPhotoSource'
+          'coverPhotoUrl', 'coverPhotoCredit', 'coverPhotoSource', 'tags'
         ])
+        // packages/shared/src/constants.ts LOCATION_TAGS anahtarları.
+        && data.get('tags', []) is list
+        && data.get('tags', []).hasOnly(['kahve'])
         && (!('coverPhotoUrl' in data) || validPhotoUrl(data.coverPhotoUrl))
         && data.get('coverPhotoCredit', '') is string && data.get('coverPhotoCredit', '').size() <= 200
         && data.get('coverPhotoSource', '') is string && data.get('coverPhotoSource', '').size() <= 500
@@ -448,6 +503,7 @@ service cloud.firestore {
         )
         || isCheckInCounterUpdate(uid)
         || isCheckInDeletionUpdate(uid)
+        || isBadgeBonusUpdate(uid)
         || isLegacyMigration()
         // Hesap silme başlıyor: bu işaret varken sahibi kendi verilerini toptan silebilir.
         || (
@@ -572,7 +628,10 @@ service cloud.firestore {
           && request.resource.data.keys().hasAll(['evidence', 'earnedAt'])
           && request.resource.data.earnedAt == request.time
           && request.resource.data.evidence is list
-          && validBadge(uid, badgeId, request.resource.data.evidence);
+          && validBadge(uid, badgeId, request.resource.data.evidence)
+          // Bonus puan aynı batch'te verilir (users kuralındaki isBadgeBonusUpdate).
+          && getAfter(userPath(uid)).data.get('lastBadgeId', '') == badgeId
+          && getAfter(userPath(uid)).data.totalPoints == get(userPath(uid)).data.totalPoints + badgeBonusPoints();
         allow update: if false;
         allow delete: if isOwner(uid) && isDeletingAccount();
       }

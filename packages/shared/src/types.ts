@@ -59,6 +59,8 @@ export type Location = {
   isFree?: boolean;
   isSponsored?: boolean;
   sponsorInfo?: SponsorInfo | null;
+  /** Rozetler için etiketler, ör. ['kahve'] (LOCATION_TAGS). */
+  tags?: string[];
   /** Cloudinary'deki kapak fotoğrafı. */
   coverPhotoUrl?: string;
   /** Fotoğrafçı ve lisans, ör. "A.Savin · FAL" (lisans gereği gösterilir). */

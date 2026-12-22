@@ -249,7 +249,10 @@
     "description": "Renkli evleri, antikacıları ve kafeleriyle tarihi semt.",
     "coverPhotoUrl": "https://res.cloudinary.com/lgk3ljrv/image/upload/v1791918839/fqgykxfp6csh4l7azmjt.jpg",
     "coverPhotoCredit": "Antoloji · CC BY-SA 4.0",
-    "coverPhotoSource": "https://commons.wikimedia.org/wiki/File:Balat_houses.jpg"
+    "coverPhotoSource": "https://commons.wikimedia.org/wiki/File:Balat_houses.jpg",
+    "tags": [
+      "kahve"
+    ]
   },
   {
     "id": "dolmabahce-sarayi",
@@ -303,7 +306,10 @@
     "description": "Boğaz kıyısında yürüyüş ve kahve molası için.",
     "coverPhotoUrl": "https://res.cloudinary.com/lgk3ljrv/image/upload/v1791918844/q6ko9odrarjnnjka8dtp.jpg",
     "coverPhotoCredit": "Ahmetbilgin208 · CC BY-SA 4.0",
-    "coverPhotoSource": "https://commons.wikimedia.org/wiki/File:A_Curve_In_Bebek.jpg"
+    "coverPhotoSource": "https://commons.wikimedia.org/wiki/File:A_Curve_In_Bebek.jpg",
+    "tags": [
+      "kahve"
+    ]
   },
   {
     "id": "yildiz-parki",
@@ -375,7 +381,10 @@
     "description": "Duvar resimleri ve küçük kafeleriyle sakin bir semt.",
     "coverPhotoUrl": "https://res.cloudinary.com/lgk3ljrv/image/upload/v1791918848/gbrbvt8il6t8991jojtn.jpg",
     "coverPhotoCredit": "Vano111ru · CC BY-SA 4.0",
-    "coverPhotoSource": "https://commons.wikimedia.org/wiki/File:Konut_%E2%80%94_Rasimpa%C5%9Fa,_Yelde%C4%9Firmeni,_15.jpg"
+    "coverPhotoSource": "https://commons.wikimedia.org/wiki/File:Konut_%E2%80%94_Rasimpa%C5%9Fa,_Yelde%C4%9Firmeni,_15.jpg",
+    "tags": [
+      "kahve"
+    ]
   },
   {
     "id": "kiz-kulesi",
@@ -501,7 +510,10 @@
     "description": "Teleferikle çıkılan, Haliç'e bakan tepe ve çay bahçesi.",
     "coverPhotoUrl": "https://res.cloudinary.com/lgk3ljrv/image/upload/v1791918989/l0zytwhdntgoeh5flxvc.jpg",
     "coverPhotoCredit": "Josep Llauradó · CC BY-SA 2.1 es",
-    "coverPhotoSource": "https://commons.wikimedia.org/wiki/File:Istanbul_-_Pierre_Loti_Cafe_-_01.jpg"
+    "coverPhotoSource": "https://commons.wikimedia.org/wiki/File:Istanbul_-_Pierre_Loti_Cafe_-_01.jpg",
+    "tags": [
+      "kahve"
+    ]
   },
   {
     "id": "karakoy-gulluoglu",

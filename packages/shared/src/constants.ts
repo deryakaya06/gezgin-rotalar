@@ -17,6 +17,10 @@ export const DUPLICATE_CHECKIN_WINDOW_HOURS = 24;
 /** Mekan kategorileri; öneri kuralı için firestore.rules içindeki listeyle aynı olmalı. */
 export const LOCATION_CATEGORIES = ['Tarihi', 'Müze', 'Park', 'Manzara', 'Çarşı', 'Sokak', 'Ada', 'Lezzet'] as const;
 
+/** Mekan etiketleri (rozetler için); anahtarlar firestore.rules validLocation listesiyle aynı olmalı. */
+export const LOCATION_TAGS = { kahve: 'Kahve molası' } as const;
+export type LocationTag = keyof typeof LOCATION_TAGS;
+
 /** Şikâyet nedenleri; anahtarlar firestore.rules içindeki listeyle aynı olmalı. */
 export const REPORT_REASONS = {
   spam: 'Spam',
