@@ -12,6 +12,7 @@ import {
   collection,
   collectionGroup,
   connectFirestoreEmulator,
+  deleteDoc,
   getDocs,
   orderBy,
   query,
@@ -95,7 +96,7 @@ function checkInBatch(user, { points = POINTS, writeVisit = points > 0, writeUse
     });
   }
   if (writeVisit) {
-    batch.set(doc(user.db, 'users', user.uid, 'visits', 'galata'), {
+    batch.set(doc(user.db, 'users', user.uid, 'visits', overrides.locationId ?? 'galata'), {
       lastAwardedAt: serverTimestamp(),
       checkInId: ref.id,
     });
@@ -1695,5 +1696,82 @@ describe('hesap silme', () => {
     assert.equal(bobPost.commentCount, 1, 'yalnızca Bob\'un yorumu kaldı');
     assert.equal((await getDocs(collection(bob.db, 'users', bob.uid, 'followers'))).size, 0);
     assert.equal((await getDocs(collection(bob.db, 'users', bob.uid, 'following'))).size, 0);
+  });
+});
+
+// ---------------------------------------------------------------- Sponsorluk akışı (uçtan uca)
+
+describe('sponsorluk akışı (uçtan uca)', () => {
+  async function newAdmin() {
+    const admin = await newUser('admin');
+    await adminSet(`users/${admin.uid}`, {
+      displayName: 'admin', accountType: 'friends', totalPoints: 0, visitCount: 0, role: 'admin',
+    });
+    return admin;
+  }
+
+  test('admin mekanı sponsorlu yapar, duyuru yayınlar; kullanıcı görür, check-in yapar; istatistik ve kapanış', async () => {
+    const admin = await newAdmin();
+    const ayse = await newUser('Ayse');
+    const can = await newUser('Can');
+    const id = `sponsor-${Date.now()}`;
+    const name = 'Kuzguncuk Kahvecisi';
+
+    // 1) apps/web/src/lib/locations.ts: admin mekanı ekler, sonra sponsor bilgisiyle sponsorlu yapar.
+    await setDoc(doc(admin.db, 'locations', id), {
+      name, description: 'Boğaz manzaralı kahve.', district: 'Üsküdar', category: 'Kafe',
+      coordinates: { latitude: 41.037, longitude: 29.031 }, rating: 4.5,
+      isFree: false, isSponsored: false, sponsorInfo: null,
+    });
+    await assert.rejects(
+      updateDoc(doc(ayse.db, 'locations', id), { isSponsored: true }),
+      'kullanıcı mekanı sponsorlu yapamaz'
+    );
+    await updateDoc(doc(admin.db, 'locations', id), {
+      isSponsored: true,
+      sponsorInfo: { name, offer: 'Check-in yapana ikinci kahve bizden' },
+    });
+
+    // 2) apps/web/src/lib/announcements.ts createAnnouncement ile aynı veri.
+    const announcement = {
+      title: 'Hafta sonu kampanyası', body: 'Check-in yapana ikinci kahve bizden.',
+      locationId: id, locationName: name, createdAt: serverTimestamp(),
+    };
+    await assert.rejects(
+      setDoc(doc(collection(admin.db, 'announcements')), { ...announcement, locationName: 'Başka Ad' }),
+      'mekan adı tutmalı'
+    );
+    const annRef = doc(collection(admin.db, 'announcements'));
+    await setDoc(annRef, announcement);
+
+    // 3) Mobil: kullanıcı duyuruyu ve sponsor bilgisini okur, duyuruları görüldü işaretler.
+    const feed = await getDocs(query(collection(ayse.db, 'announcements'), orderBy('createdAt', 'desc')));
+    assert.ok(feed.docs.some((d) => d.id === annRef.id));
+    const location = (await getDoc(doc(ayse.db, 'locations', id))).data();
+    assert.equal(location.isSponsored, true);
+    assert.equal(location.sponsorInfo.offer, 'Check-in yapana ikinci kahve bizden');
+    await setDoc(doc(ayse.db, 'users', ayse.uid, 'notification_state', 'announcements'), {
+      lastSeenAt: serverTimestamp(),
+    });
+    await assert.rejects(deleteDoc(doc(ayse.db, 'announcements', annRef.id)), 'kullanıcı duyuruyu silemez');
+
+    // 4) İki kullanıcı sponsorlu mekanda puanlı check-in yapar.
+    await checkInBatch(ayse, { locationId: id, locationName: name });
+    await checkInBatch(can, { locationId: id, locationName: name });
+    assert.equal((await profileOf(ayse)).totalPoints, POINTS);
+
+    // 5) apps/web/src/lib/sponsor-stats.ts: admin mekanın check-in'lerini sayar.
+    const stats = await getDocs(query(collection(admin.db, 'check_ins'), where('locationId', '==', id)));
+    assert.equal(stats.size, 2);
+    assert.equal(new Set(stats.docs.map((d) => d.data().userId)).size, 2);
+
+    // 6) Sponsorluk biter: duyuru kaldırılır, yeni duyuru yazılamaz.
+    await deleteDoc(doc(admin.db, 'announcements', annRef.id));
+    await updateDoc(doc(admin.db, 'locations', id), { isSponsored: false, sponsorInfo: null });
+    await assert.rejects(
+      setDoc(doc(collection(admin.db, 'announcements')), announcement),
+      'sponsorluğu biten mekana duyuru yazılamaz'
+    );
+    assert.equal((await getDoc(doc(ayse.db, 'announcements', annRef.id))).exists(), false);
   });
 });

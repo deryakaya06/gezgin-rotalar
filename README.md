@@ -7,12 +7,13 @@
 | Klasör | İçerik |
 |---|---|
 | `apps/mobile` | Expo / React Native uygulaması (Expo Router) |
-| `apps/web` | Admin paneli (Next.js): mekan ekleme/düzenleme, sponsorlu işaretleme |
+| `apps/web` | Next.js: tanıtım sitesi (`/`, `/gizlilik`, `/kosullar`) ve admin paneli (`/admin`) |
 | `packages/shared` | Ortak Firestore tipleri ve sabitler (`@repo/shared`) |
 | `packages/ui`, `packages/eslint-config`, `packages/typescript-config` | Turborepo paketleri |
 | `firestore.rules`, `firestore.indexes.json` | Firestore güvenlik kuralları ve indexler |
 | `firestore-tests` | Kuralların emülatör testleri |
-| `scripts` | Başlangıç mekan verisi (`locations.json`) ve yükleme betiği |
+| `scripts` | Başlangıç mekan verisi (`locations.json`), yükleme betikleri, simge üretici |
+| `docs` | [Test planı ve hata listesi](docs/test-plani.md), [mağaza metinleri](docs/magaza-metinleri.md), [yayın rehberi](docs/yayin-rehberi.md) |
 
 ## Başlangıç
 
@@ -35,10 +36,10 @@ cd firestore-tests && npm install && npm test
 npx firebase-tools deploy --only firestore
 ```
 
-## Admin paneli
+## Web: tanıtım sitesi ve admin paneli
 
 ```sh
-npm run admin   # http://localhost:3001
+npm run admin   # tanıtım: http://localhost:3001, admin: http://localhost:3001/admin
 ```
 
 Yalnızca `role: "admin"` olan hesaplar girebilir. Mekan ekleme, düzenleme, silme, sponsorlu işaretleme, kapak fotoğrafı yükleme ve OpenStreetMap'ten konum bulma buradan yapılır.
@@ -68,3 +69,14 @@ npm run covers:fetch                # fotoğrafı olmayanları çeker, locations
 ## Tema
 
 Renkler yalnızca `apps/mobile/src/constants/theme.ts` içinde tanımlanır (açık/koyu). Bileşenler renkleri `useTheme()` ile okur; ortak arayüz parçaları `apps/mobile/src/components/ui/` altındadır.
+
+## Yayın
+
+Web Vercel'de (`apps/web` kök dizin), mobil EAS Build ile derlenir. Adımlar: [docs/yayin-rehberi.md](docs/yayin-rehberi.md).
+
+```sh
+cd apps/mobile
+eas build --profile preview --platform android     # iç test (.apk)
+eas build --profile production --platform all      # mağaza derlemesi
+eas submit --profile production --platform ios     # / android
+```
