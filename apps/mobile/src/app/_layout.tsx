@@ -10,6 +10,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useColorScheme } from 'react-native';
 
+import { OfflineStatus } from '@/components/offline-status';
 import { Colors } from '@/constants/theme';
 import { AuthProvider, useAuth } from '@/context/auth';
 
@@ -108,6 +109,7 @@ function RootNavigator() {
           <Stack.Screen name="login" />
         </Stack.Protected>
       </Stack>
+      <OfflineStatus />
     </>
   );
 }

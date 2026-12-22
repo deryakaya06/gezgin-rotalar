@@ -48,6 +48,8 @@ import { subscribeCloseFriends } from '@/services/close-friends';
 import { uploadVoiceNote, type RecordedVoiceNote } from '@/services/voice-notes';
 import { inviteToPlace } from '@/services/invites';
 import { directionsUrl, fetchLocation } from '@/services/locations';
+import { isOnline } from '@/services/offline-cache';
+import { enqueueCheckIn } from '@/services/offline-queue';
 import { fetchFollowList } from '@/services/users';
 import {
   isPhotoUploadConfigured,
@@ -195,6 +197,33 @@ export default function LocationDetailScreen() {
     if (!user || !location) return;
 
     setMessage('');
+
+    // Bağlantı yoksa check-in cihazda sıraya alınır; internet gelince kendiliğinden paylaşılır.
+    if (!(await isOnline())) {
+      if (photo || voiceNote) {
+        setMessage(
+          'İnternet bağlantısı yok. Çevrimdışıyken fotoğraf ve sesli not eklenemez; bunları kaldırırsan check-in sıraya alınır.'
+        );
+        return;
+      }
+      try {
+        await enqueueCheckIn({
+          uid: user.uid,
+          actorName: profile?.displayName ?? 'Bir Gezgin',
+          location: { id: location.id, name: location.name },
+          note: note.trim(),
+          taggedIds: effectiveTags,
+          visibility,
+        });
+        setMessage('İnternet bağlantısı yok. Check-in sıraya alındı; bağlantı gelince otomatik paylaşılacak.');
+        setNote('');
+        setTaggedIds([]);
+      } catch (error: any) {
+        setMessage('Check-in sıraya alınamadı: ' + error.message);
+      }
+      return;
+    }
+
     let photoUrl: string | undefined;
     if (photo) {
       setSaving('uploading');

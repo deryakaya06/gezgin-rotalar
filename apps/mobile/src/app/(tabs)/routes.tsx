@@ -25,6 +25,7 @@ import { ContentColumn, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth';
 import { db } from '@/firebase';
 import { useTheme } from '@/hooks/use-theme';
+import { loadOffline, saveOffline } from '@/services/offline-cache';
 import { formatDate } from '@/utils/format';
 
 /** Geçmiş 50'şer yüklenir; bütün geçmişi tek seferde canlı dinlemek büyüdükçe pahalılaşır. */
@@ -40,6 +41,20 @@ export default function RoutesScreen() {
   const [pageCount, setPageCount] = useState(1);
   const [attempt, setAttempt] = useState(0);
   const max = pageCount * PAGE_SIZE;
+
+  // Çevrimdışı açılışta canlı dinleme veri getiremez; son kaydedilen geçmiş gösterilir.
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    loadOffline<WithId<CheckIn>[]>(`routes:${user.uid}`).then((cached) => {
+      if (!active || !cached) return;
+      setCheckIns((current) => (current.length ? current : cached.data));
+      setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [user]);
 
   useEffect(() => {
     if (!user) return;
@@ -58,7 +73,13 @@ export default function RoutesScreen() {
           id: docItem.id,
           ...docItem.data(),
         })) as WithId<CheckIn>[];
-        setCheckIns(items);
+        if (snapshot.metadata.fromCache) {
+          // Bağlantı yokken SDK'nın bellek önbelleği boş dönebilir; kayıtlı geçmişi ezmesin.
+          if (items.length) setCheckIns(items);
+        } else {
+          setCheckIns(items);
+          saveOffline(`routes:${user.uid}`, items).catch(() => {});
+        }
         setLoadFailed(false);
         setLoading(false);
       },

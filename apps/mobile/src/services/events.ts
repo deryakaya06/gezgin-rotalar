@@ -8,6 +8,7 @@ import {
   type KulturListing,
 } from '@repo/shared';
 
+import { withOfflineFallback } from '@/services/offline-cache';
 import { dayKey } from '@/utils/route';
 
 /**
@@ -104,7 +105,8 @@ async function loadAll(): Promise<EventsResult> {
 /** Bugünden itibaren İstanbul'daki tiyatro ve sergiler; force önbelleği atlar. */
 export function fetchCultureEvents({ force = false }: { force?: boolean } = {}): Promise<EventsResult> {
   if (!force && cache && Date.now() - cache.at < CACHE_MS) return cache.result;
-  const result = loadAll();
+  // Çevrimdışıyken son çekilen program gelir (fetchedAt eski saati gösterir).
+  const result = withOfflineFallback('culture-events', loadAll).then((r) => r.data);
   const entry = { at: Date.now(), result };
   cache = entry;
   result.catch(() => {

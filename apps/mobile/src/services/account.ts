@@ -15,6 +15,8 @@ import {
 import { COLLECTIONS } from '@repo/shared';
 
 import { db } from '@/firebase';
+import { clearOffline } from '@/services/offline-cache';
+import { clearPendingCheckIns } from '@/services/offline-queue';
 
 let deletionInProgress = false;
 /** Hesap silinirken profil kasıtlı olarak yok; eksik profili onaran kod (context/auth) beklemeli. */
@@ -169,4 +171,6 @@ async function runDeletion(user: User, password: string, onStep: (step: Deletion
 
   onStep('hesap');
   await deleteUser(user);
+  // Cihazda bu hesaba ait çevrimdışı kopya ve bekleyen check-in kalmasın.
+  await Promise.all([clearOffline(), clearPendingCheckIns(uid)]).catch(() => {});
 }

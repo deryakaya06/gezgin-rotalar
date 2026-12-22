@@ -14,6 +14,7 @@ import { auth } from '@/firebase';
 import { useBlockedUsers } from '@/hooks/use-blocked-users';
 import { useTheme } from '@/hooks/use-theme';
 import { subscribeCloseFriends } from '@/services/close-friends';
+import { clearOffline } from '@/services/offline-cache';
 import { confirmAction } from '@/utils/confirm';
 
 export default function SettingsScreen() {
@@ -33,7 +34,8 @@ export default function SettingsScreen() {
   async function logout() {
     const ok = await confirmAction('Çıkış yapılsın mı?', `${user?.email ?? 'Hesabın'} oturumu kapatılacak.`, 'Çıkış Yap');
     // Yönlendirmeyi _layout'taki Stack.Protected yapar.
-    if (ok) signOut(auth);
+    // Çevrimdışı önbellekte bu hesabın akışı kalmasın.
+    if (ok) clearOffline().finally(() => signOut(auth));
   }
 
   return (

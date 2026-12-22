@@ -3,6 +3,8 @@ import { Platform } from 'react-native';
 import type Ionicons from '@expo/vector-icons/Ionicons';
 import type { Coordinates } from '@repo/shared';
 
+import { withOfflineFallback } from '@/services/offline-cache';
+
 /**
  * Meteoroloji Genel Müdürlüğü (MGM) hava durumu servisi.
  * mgm.gov.tr'nin kendi sayfalarının kullandığı servis.mgm.gov.tr uçlarıdır; resmî ve
@@ -163,7 +165,8 @@ export function fetchWeather(
   const hit = cache.get(key);
   if (!force && hit && Date.now() - hit.at < CACHE_MS) return hit.report;
 
-  const report = loadWeather(target);
+  // Çevrimdışıyken son ölçüm gelir; fetchedAt eski saati gösterir.
+  const report = withOfflineFallback(`weather:${key}`, () => loadWeather(target)).then((r) => r.data);
   cache.set(key, { at: Date.now(), report });
   // Hata önbellekte kalmasın; bir sonraki açılışta yeniden denensin.
   report.catch(() => cache.delete(key));

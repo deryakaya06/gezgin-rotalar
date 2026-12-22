@@ -21,6 +21,7 @@ import { useBlockedUsers } from '@/hooks/use-blocked-users';
 import { useRecommender } from '@/hooks/use-recommender';
 import { useTheme } from '@/hooks/use-theme';
 import { fetchFeed, type FeedItem, type FeedMode } from '@/services/feed';
+import { OfflineError, withOfflineFallback } from '@/services/offline-cache';
 import { fetchUsers } from '@/services/users';
 import {
   DEFAULT_FEED_OPTIONS,
@@ -50,6 +51,8 @@ export default function HomeScreen() {
   const [options, setOptions] = useState<FeedOptions | null>(null);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [error, setError] = useState('');
+  /** Akış çevrimdışı önbellekten geldiyse kaydedildiği an. */
+  const [offlineSince, setOfflineSince] = useState<number | null>(null);
 
   const router = useRouter();
   const theme = useTheme();
@@ -97,18 +100,25 @@ export default function HomeScreen() {
       if (latestLoad.current) latestLoad.current.cancelled = true;
       latestLoad.current = signal;
       if (pull) setRefreshing(true);
-      fetchFeed(uid, mode, queryUserIds, {
-        size: filtered ? FILTERED_FEED_SIZE : FEED_SIZE,
-        since: rangeStart(range),
-      })
-        .then((next) => {
+      const cacheKey = `feed:${uid}:${mode}:${queryUserIds.join(',')}:${range}:${filtered ? 'f' : ''}`;
+      withOfflineFallback(cacheKey, () =>
+        fetchFeed(uid, mode, queryUserIds, {
+          size: filtered ? FILTERED_FEED_SIZE : FEED_SIZE,
+          since: rangeStart(range),
+        })
+      )
+        .then((result) => {
           if (signal.cancelled) return;
-          setItems(next);
+          setItems(result.data);
+          setOfflineSince(result.fromCache ? result.savedAt : null);
           setError('');
         })
         .catch((e: Error) => {
           console.log('Akış yüklenemedi:', e.message);
-          if (!signal.cancelled) setError(e.message);
+          if (signal.cancelled) return;
+          setError(
+            e instanceof OfflineError ? 'İnternet bağlantısı yok ve kayıtlı bir akış bulunamadı.' : e.message
+          );
         })
         .finally(() => {
           if (signal.cancelled) return;
@@ -322,6 +332,13 @@ export default function HomeScreen() {
                   ) : null}
                 </Pressable>
               </View>
+
+              {offlineSince ? (
+                <ThemedText type="caption" themeColor="textSecondary" style={styles.summary}>
+                  Çevrimdışı: {new Date(offlineSince).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })}{' '}
+                  tarihli kayıtlı akış gösteriliyor.
+                </ThemedText>
+              ) : null}
 
               {optionsOpen ? optionsPanel : optionCount > 0 ? (
                 <ThemedText type="caption" themeColor="textSecondary" style={styles.summary}>
