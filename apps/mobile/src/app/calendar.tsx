@@ -199,6 +199,15 @@ export default function CalendarScreen() {
       .filter((trip) => trip.date >= today)
       .sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
   }, [trips]);
+  // Tarihi geçmiş planlar en yeniden eskiye; takvimde gün aramadan silinebilsin diye ayrı listelenir.
+  const past = useMemo(() => {
+    const today = dayKey(new Date());
+    return trips
+      .filter((trip) => trip.date < today)
+      .sort((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title));
+  }, [trips]);
+  const pastOwn = past.filter((trip) => trip.userId === uid);
+  const [pastOpen, setPastOpen] = useState(false);
   const dayCheckIns = useMemo(() => days.get(selected) ?? [], [days, selected]);
   const dayTrips = useMemo(() => trips.filter((trip) => trip.date === selected), [trips, selected]);
   const companionKey = `${selected}|${companionIds.join(',')}`;
@@ -305,6 +314,18 @@ export default function CalendarScreen() {
     deletePlannedTrip(trip.id).catch((e: Error) => setError('Plan silinemedi: ' + e.message));
   }
 
+  async function removePastTrips() {
+    const ok = await confirmAction(
+      'Geçmiş planlar silinsin mi?',
+      `Tarihi geçmiş ${pastOwn.length} planın silinecek. Katıldığın başkalarının planları etkilenmez.`,
+      'Tümünü Sil'
+    );
+    if (!ok) return;
+    const results = await Promise.allSettled(pastOwn.map((trip) => deletePlannedTrip(trip.id)));
+    const failed = results.filter((r) => r.status === 'rejected').length;
+    if (failed) setError(`${failed} plan silinemedi; tekrar dene.`);
+  }
+
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
@@ -396,6 +417,70 @@ export default function CalendarScreen() {
                   </ThemedText>
                 </Pressable>
               ))}
+            </View>
+          ) : null}
+
+          {past.length > 0 ? (
+            <View style={styles.upcoming}>
+              <Pressable
+                onPress={() => setPastOpen((open) => !open)}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: pastOpen }}
+                style={styles.pastHead}
+              >
+                <ThemedText type="heading" style={styles.stopText}>
+                  Geçmiş Planların ({past.length})
+                </ThemedText>
+                <Ionicons name={pastOpen ? 'chevron-up' : 'chevron-down'} size={18} color={theme.textSecondary} />
+              </Pressable>
+              {pastOpen ? (
+                <>
+                  {past.map((trip) => {
+                    const mine = trip.userId === uid;
+                    return (
+                      <View
+                        key={trip.id}
+                        style={[styles.upcomingRow, { backgroundColor: theme.backgroundElement }]}
+                      >
+                        <Pressable
+                          onPress={() => setPicked(trip.date)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`${trip.title}, ${formatDay(trip.date)}. O günü aç`}
+                          style={({ pressed }) => [styles.pastInfo, pressed && { opacity: 0.7 }]}
+                        >
+                          <Ionicons name="time-outline" size={16} color={theme.textSecondary} />
+                          <ThemedText type="smallBold" numberOfLines={1} style={styles.stopText}>
+                            {trip.title}
+                          </ThemedText>
+                          <ThemedText type="caption" themeColor="textSecondary">
+                            {formatDay(trip.date)}
+                          </ThemedText>
+                        </Pressable>
+                        <Pressable
+                          hitSlop={10}
+                          accessibilityRole="button"
+                          accessibilityLabel={mine ? `${trip.title} planını sil` : `${trip.title} planından ayrıl`}
+                          onPress={() => (mine ? removeTrip(trip) : leave(trip))}
+                        >
+                          <Ionicons
+                            name={mine ? 'trash-outline' : 'exit-outline'}
+                            size={18}
+                            color={mine ? theme.danger : theme.textSecondary}
+                          />
+                        </Pressable>
+                      </View>
+                    );
+                  })}
+                  {pastOwn.length > 1 ? (
+                    <Button
+                      title={`Geçmiş Planlarımın Tümünü Sil (${pastOwn.length})`}
+                      variant="outline"
+                      size="small"
+                      onPress={removePastTrips}
+                    />
+                  ) : null}
+                </>
+              ) : null}
             </View>
           ) : null}
 
@@ -541,5 +626,7 @@ const styles = StyleSheet.create({
   stop: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, padding: Spacing.three },
   pin: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   stopText: { flex: 1 },
+  pastHead: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  pastInfo: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   empty: { textAlign: 'center', marginTop: Spacing.two },
 });
