@@ -13,7 +13,9 @@
     "admin": "npm run dev -w web",
     "users:backfill-search": "node scripts/backfill-search-names.mjs",
     "checkins:migrate-visibility": "node scripts/migrate-checkin-visibility.mjs",
-    "test": "turbo run test"
+    "test": "turbo run test",
+    "web:build": "npm run build:web -w mobile",
+    "web:deploy": "npm run web:build && npx firebase-tools deploy --only hosting"
   },
   "devDependencies": {
     "prettier": "3.9.6",
