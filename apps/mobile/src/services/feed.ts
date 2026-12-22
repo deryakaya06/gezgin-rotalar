@@ -13,6 +13,7 @@ import {
 import { COLLECTIONS, type CheckIn, type UserProfile } from '@repo/shared';
 
 import { db } from '@/firebase';
+import { fetchUsers } from '@/services/users';
 
 /** Akışta gösterilen check-in: paylaşanın bilgileriyle birlikte. */
 export type FeedItem = CheckIn & {
@@ -65,11 +66,10 @@ async function withAuthors(docs: QueryDocumentSnapshot[]): Promise<FeedItem[]> {
   const uniqueUserIds = Array.from(
     new Set(rawItems.flatMap((item) => [item.userId, ...(item.taggedUserIds ?? [])]))
   );
-  const userDocs = await Promise.all(uniqueUserIds.map((uid) => getDoc(doc(db, COLLECTIONS.users, uid))));
-  const userMap: Record<string, Partial<UserProfile> | undefined> = {};
-  userDocs.forEach((snap, index) => {
-    userMap[uniqueUserIds[index]] = snap.data() as Partial<UserProfile> | undefined;
-  });
+  // Toplu ve önbellekli okuma: her sekme dönüşünde yazar başına ayrı okuma yapılmaz.
+  const userMap: Record<string, Partial<UserProfile> | undefined> = Object.fromEntries(
+    (await fetchUsers(uniqueUserIds)).map((profile) => [profile.id, profile])
+  );
 
   return rawItems.map((item) => ({
     ...item,

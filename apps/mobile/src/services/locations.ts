@@ -3,8 +3,25 @@ import { COLLECTIONS, type Location, type WithId } from '@repo/shared';
 
 import { db } from '@/firebase';
 
-/** Sponsorlu mekanlar önce, sonra puana ve ada göre sıralanmış tüm mekanlar. */
-export async function fetchLocations(): Promise<WithId<Location>[]> {
+/** Mekanları yalnızca admin değiştirir; Keşfet, takvim, plan ve öneri modeli aynı listeyi paylaşır. */
+const CACHE_MS = 5 * 60 * 1000;
+let cache: { at: number; promise: Promise<WithId<Location>[]> } | null = null;
+
+/** Sponsorlu mekanlar önce, sonra puana ve ada göre sıralanmış tüm mekanlar (5 dk önbellekli). */
+export function fetchLocations(): Promise<WithId<Location>[]> {
+  if (!cache || Date.now() - cache.at >= CACHE_MS) {
+    const promise = loadLocations();
+    const entry = { at: Date.now(), promise };
+    cache = entry;
+    promise.catch(() => {
+      if (cache === entry) cache = null;
+    });
+  }
+  // Her çağırana kopya: bir ekran listeyi yerinde sıralarsa diğerleri etkilenmez.
+  return cache.promise.then((list) => [...list]);
+}
+
+async function loadLocations(): Promise<WithId<Location>[]> {
   const snapshot = await getDocs(collection(db, COLLECTIONS.locations));
   const items = snapshot.docs.map((d) => ({ id: d.id, ...(d.data() as Location) }));
   return items.sort(

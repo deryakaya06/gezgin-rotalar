@@ -4,6 +4,7 @@ import {
   doc,
   getDoc,
   increment,
+  limit,
   onSnapshot,
   query,
   serverTimestamp,
@@ -34,13 +35,20 @@ export function deleteSuggestion(id: string) {
   return deleteDoc(doc(db, COLLECTIONS.suggestedLocations, id));
 }
 
-/** Bekleyen önerileri canlı dinler; en çok oy alan önce, eşitlikte en yeni önce. */
+/**
+ * Bekleyen önerileri canlı dinler; en çok oy alan önce, eşitlikte en yeni önce.
+ * Liste sınırsız büyümesin diye en fazla PENDING_LIMIT öneri dinlenir (admin onaylayıp
+ * reddettikçe boşalır). Sunucuda oya göre sıralamak bileşik indeks gerektirdiği için
+ * sıralama cihazda yapılır.
+ */
+const PENDING_LIMIT = 100;
+
 export function subscribePendingSuggestions(
   onData: (items: WithId<SuggestedLocation>[]) => void,
   onError: (error: Error) => void
 ) {
   return onSnapshot(
-    query(collection(db, COLLECTIONS.suggestedLocations), where('status', '==', 'pending')),
+    query(collection(db, COLLECTIONS.suggestedLocations), where('status', '==', 'pending'), limit(PENDING_LIMIT)),
     (snapshot) => {
       const time = (item: SuggestedLocation) => item.createdAt?.toDate?.().getTime() ?? Date.now();
       onData(

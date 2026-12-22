@@ -52,8 +52,31 @@ export function subscribeBadges(
   );
 }
 
+/**
+ * Profil her açıldığında rozet girdileri (300 check-in, ziyaretler, takipler, planlar) baştan
+ * okunmasın diye kısa süre saklanır. Check-in'den sonra force ile yenilenir.
+ */
+const INPUTS_CACHE_MS = 2 * 60 * 1000;
+let inputsCache: { uid: string; at: number; promise: Promise<BadgeInputs> } | null = null;
+/** Kuralların reddettiği rozetler bu oturumda yeniden denenmez (veri değişmeden sonuç aynı). */
+const rejectedBadges = new Set<string>();
+
 /** Rozetleri hesaplamak için gereken her şey (yalnızca kullanıcının kendisi için okunabilir). */
-export async function fetchBadgeInputs(uid: string): Promise<BadgeInputs> {
+export function fetchBadgeInputs(uid: string, { force = false }: { force?: boolean } = {}): Promise<BadgeInputs> {
+  if (!force && inputsCache?.uid === uid && Date.now() - inputsCache.at < INPUTS_CACHE_MS) {
+    return inputsCache.promise;
+  }
+  if (force) rejectedBadges.clear();
+  const promise = loadBadgeInputs(uid);
+  const entry = { uid, at: Date.now(), promise };
+  inputsCache = entry;
+  promise.catch(() => {
+    if (inputsCache === entry) inputsCache = null;
+  });
+  return promise;
+}
+
+async function loadBadgeInputs(uid: string): Promise<BadgeInputs> {
   const [userSnap, checkIns, visits, following, joined, locations] = await Promise.all([
     getDoc(doc(db, COLLECTIONS.users, uid)),
     getDocs(
@@ -96,7 +119,7 @@ export async function claimNewBadges(
 ): Promise<BadgeDefinition[]> {
   const data = inputs ?? (await fetchBadgeInputs(uid));
   const candidates = BADGES.flatMap((badge) => {
-    if (earned.has(badge.id)) return [];
+    if (earned.has(badge.id) || rejectedBadges.has(`${uid}|${badge.id}`)) return [];
     const { evidence } = evaluateBadge(badge.id, data);
     return evidence ? [{ badge, evidence }] : [];
   });
@@ -106,7 +129,10 @@ export async function claimNewBadges(
     )
   );
   results.forEach((r, i) => {
-    if (r.status === 'rejected') console.log(`Rozet yazılamadı (${candidates[i].badge.id}):`, r.reason?.message);
+    if (r.status === 'rejected') {
+      rejectedBadges.add(`${uid}|${candidates[i].badge.id}`);
+      console.log(`Rozet yazılamadı (${candidates[i].badge.id}):`, r.reason?.message);
+    }
   });
   return candidates.filter((_, i) => results[i].status === 'fulfilled').map((c) => c.badge);
 }
@@ -114,5 +140,7 @@ export async function claimNewBadges(
 /** Kazanılmış rozetleri okuyup yenilerini yazar (ör. check-in'den sonra). */
 export async function checkForNewBadges(uid: string) {
   const snapshot = await getDocs(collection(db, COLLECTIONS.users, uid, 'badges'));
-  return claimNewBadges(uid, new Map(snapshot.docs.map((d) => [d.id as BadgeId, null])));
+  // Yeni check-in'den sonra çağrılır: girdiler kesin güncel olmalı.
+  const inputs = await fetchBadgeInputs(uid, { force: true });
+  return claimNewBadges(uid, new Map(snapshot.docs.map((d) => [d.id as BadgeId, null])), inputs);
 }
