@@ -6,6 +6,13 @@ const nextConfig: NextConfig = {
   images: {
     remotePatterns: [{ protocol: 'https', hostname: 'res.cloudinary.com' }],
   },
+  // Yönetim paneli /admin altına taşındı; eski yer imleri yeni adrese gider.
+  redirects() {
+    return ['login', 'locations', 'reports', 'suggestions', 'sponsors', 'announcements'].flatMap((section) => [
+      { source: `/${section}`, destination: `/admin/${section}`, permanent: true },
+      { source: `/${section}/:path*`, destination: `/admin/${section}/:path*`, permanent: true },
+    ]);
+  },
 };
 
 export default nextConfig;

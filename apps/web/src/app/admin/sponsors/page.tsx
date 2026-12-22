@@ -58,7 +58,7 @@ function SponsorTable() {
             {stats?.map((row) => (
               <tr key={row.location.id}>
                 <td>
-                  <Link href={`/locations/${row.location.id}`} className={styles.name}>
+                  <Link href={`/admin/locations/${row.location.id}`} className={styles.name}>
                     {row.location.name}
                   </Link>
                 </td>

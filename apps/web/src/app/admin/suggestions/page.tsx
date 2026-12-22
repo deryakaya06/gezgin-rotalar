@@ -59,7 +59,7 @@ function SuggestionList() {
       {created ? (
         <p className="notice ok">
           {created.name} mekanlara eklendi. Haritada görünmesi için{' '}
-          <Link href={`/locations/${created.id}`}>konumunu ve kapak fotoğrafını ekle</Link>.
+          <Link href={`/admin/locations/${created.id}`}>konumunu ve kapak fotoğrafını ekle</Link>.
         </p>
       ) : null}
       {items && items.length === 0 ? <p className="card notice">Bekleyen öneri yok.</p> : null}

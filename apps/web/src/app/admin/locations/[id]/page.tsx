@@ -33,7 +33,7 @@ function LocationEditor() {
   return (
     <>
       <div>
-        <Link href="/" className="muted">← Mekanlar</Link>
+        <Link href="/admin" className="muted">← Mekanlar</Link>
         <h1>{isNew ? 'Yeni mekan' : (location?.name ?? 'Mekan')}</h1>
         {!isNew && location ? <p className="muted mono">{location.id}</p> : null}
       </div>

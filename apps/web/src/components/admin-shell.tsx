@@ -14,7 +14,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const router = useRouter();
 
   useEffect(() => {
-    if (state.status === 'signedOut') router.replace('/login');
+    if (state.status === 'signedOut') router.replace('/admin/login');
   }, [state.status, router]);
 
   if (state.status === 'loading' || state.status === 'signedOut') {
@@ -40,15 +40,15 @@ export function AdminShell({ children }: { children: ReactNode }) {
     <>
       <header className={styles.bar}>
         <div className={styles.barInner}>
-          <Link href="/" className={styles.brand}>
+          <Link href="/admin" className={styles.brand}>
             Gezgin Rotalar <span className="muted">· Yönetim</span>
           </Link>
           <nav className={styles.nav} aria-label="Yönetim bölümleri">
-            <Link href="/">Mekanlar</Link>
-            <Link href="/reports">Şikâyetler</Link>
-            <Link href="/suggestions">Öneriler</Link>
-            <Link href="/sponsors">Sponsor İstatistikleri</Link>
-            <Link href="/announcements">Duyurular</Link>
+            <Link href="/admin">Mekanlar</Link>
+            <Link href="/admin/reports">Şikâyetler</Link>
+            <Link href="/admin/suggestions">Öneriler</Link>
+            <Link href="/admin/sponsors">Sponsor İstatistikleri</Link>
+            <Link href="/admin/announcements">Duyurular</Link>
           </nav>
           <div className={styles.user}>
             <span className="muted">{state.displayName}</span>

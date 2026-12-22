@@ -131,7 +131,7 @@ export function LocationForm({ initial }: { initial: WithId<Location> | null }) 
     try {
       const id = await saveLocation(initial?.id ?? null, location);
       setStatus({ kind: 'ok', text: 'Kaydedildi. Mobil uygulamada bir sonraki açılışta görünür.' });
-      if (!initial) router.replace(`/locations/${id}`);
+      if (!initial) router.replace(`/admin/locations/${id}`);
     } catch (e) {
       const code = (e as { code?: string }).code;
       setStatus({
@@ -177,7 +177,7 @@ export function LocationForm({ initial }: { initial: WithId<Location> | null }) 
     setSaving(true);
     try {
       await deleteLocation(initial.id);
-      router.replace('/');
+      router.replace('/admin');
     } catch (e) {
       setStatus({ kind: 'error', text: 'Silinemedi: ' + (e as Error).message });
       setSaving(false);

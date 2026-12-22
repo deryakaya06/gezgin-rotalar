@@ -1,0 +1,81 @@
+/* Tanıtım sitesi: uygulamanın "Pastel" paleti (krem, adaçayı, pudra pembe; Lora + Nunito). */
+.site {
+  --s-bg: #fbf6f1;
+  --s-surface: #ffffff;
+  --s-soft: #f3e9e2;
+  --s-ink: #3e3a39;
+  --s-muted: #8a8380;
+  --s-line: #f0e6df;
+  --s-primary: #5f7d69;
+  --s-primary-soft: #e6eee8;
+  --s-pink: #e8a3a1;
+  --s-pink-soft: #fbe9e7;
+  --s-pink-ink: #b4544b;
+  min-height: 100vh;
+  background: var(--s-bg);
+  color: var(--s-ink);
+  font-family: var(--font-body), system-ui, sans-serif;
+  font-size: 17px;
+  line-height: 1.65;
+}
+@media (prefers-color-scheme: dark) {
+  .site {
+    --s-bg: #1c1817;
+    --s-surface: #262120;
+    --s-soft: #302a28;
+    --s-ink: #f3ebe6;
+    --s-muted: #aba19c;
+    --s-line: #352e2c;
+    --s-primary: #a7c2ae;
+    --s-primary-soft: #2a322c;
+    --s-pink: #eba9a6;
+    --s-pink-soft: #3a2927;
+    --s-pink-ink: #eba9a6;
+  }
+}
+.site h1, .site h2, .site h3 { font-family: var(--font-display), Georgia, serif; font-weight: 600; line-height: 1.2; }
+.site a { color: var(--s-primary); }
+
+.wrap { max-width: 1040px; margin: 0 auto; padding-inline: 24px; }
+
+.header { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--s-bg) 88%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--s-line); }
+.headerInner { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 14px; }
+.brand { font-family: var(--font-display), Georgia, serif; font-size: 1.25rem; font-weight: 600; color: var(--s-ink) !important; text-decoration: none; }
+.nav { display: flex; gap: 20px; font-size: 0.95rem; }
+.nav a { color: var(--s-muted); text-decoration: none; }
+.nav a:hover { color: var(--s-ink); }
+
+.hero { padding-block: 72px 56px; display: grid; gap: 20px; }
+.hero h1 { font-size: clamp(2.2rem, 5vw, 3.4rem); margin: 0; max-width: 16ch; }
+.lead { font-size: 1.2rem; color: var(--s-muted); max-width: 56ch; margin: 0; }
+.badges { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
+.storeBadge { display: inline-flex; align-items: center; gap: 8px; padding: 12px 20px; border-radius: 999px; background: var(--s-pink); color: #3e3a39; font-weight: 700; text-decoration: none; }
+.storeBadge span { font-weight: 600; opacity: 0.75; font-size: 0.85rem; }
+
+.section { padding-block: 48px; border-top: 1px solid var(--s-line); }
+.section h2 { font-size: 1.9rem; margin: 0 0 8px; }
+.sectionLead { color: var(--s-muted); margin: 0 0 28px; max-width: 60ch; }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.card { background: var(--s-surface); border-radius: 22px; padding: 22px; box-shadow: 0 6px 18px color-mix(in srgb, var(--s-pink) 18%, transparent); }
+.card h3 { font-size: 1.15rem; margin: 0 0 6px; }
+.card p { margin: 0; color: var(--s-muted); font-size: 0.97rem; }
+.icon { width: 44px; height: 44px; border-radius: 999px; display: grid; place-items: center; background: var(--s-primary-soft); margin-bottom: 14px; font-size: 1.3rem; }
+
+.sponsor { background: var(--s-pink-soft); border-radius: 28px; padding: 36px; display: grid; gap: 12px; }
+.sponsor h2 { margin: 0; }
+.sponsor ul { margin: 0; padding-left: 1.2em; }
+
+.footer { border-top: 1px solid var(--s-line); padding-block: 28px 40px; color: var(--s-muted); font-size: 0.9rem; }
+.footerInner { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
+.footer a { color: var(--s-muted); }
+
+/* Yasal metinler */
+.legal { max-width: 760px; padding-block: 48px 72px; }
+.legal h1 { font-size: 2.3rem; margin: 0 0 4px; }
+.legal h2 { font-size: 1.3rem; margin: 36px 0 8px; }
+.legal p, .legal li { color: var(--s-ink); }
+.legal .updated { color: var(--s-muted); margin: 0 0 28px; }
+.legal table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+.legal th, .legal td { text-align: left; vertical-align: top; padding: 10px 8px; border-bottom: 1px solid var(--s-line); }
+.legal th { font-weight: 700; }

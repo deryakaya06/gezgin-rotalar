@@ -56,7 +56,7 @@ function LocationList() {
             {locations ? `${locations.length} mekan · ${sponsoredCount} sponsorlu · ${incompleteCount} eksik bilgili` : 'Yükleniyor…'}
           </p>
         </div>
-        <Link className="btn primary" href="/locations/new">
+        <Link className="btn primary" href="/admin/locations/new">
           + Yeni mekan
         </Link>
       </div>
@@ -119,7 +119,7 @@ function LocationList() {
                     )}
                   </td>
                   <td>
-                    <Link href={`/locations/${l.id}`} className={styles.name}>
+                    <Link href={`/admin/locations/${l.id}`} className={styles.name}>
                       {l.name}
                     </Link>
                     <div className="muted mono">{l.id}</div>

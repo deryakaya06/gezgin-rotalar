@@ -25,7 +25,7 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (state.status === 'admin' || state.status === 'notAdmin') router.replace('/');
+    if (state.status === 'admin' || state.status === 'notAdmin') router.replace('/admin');
   }, [state.status, router]);
 
   async function onSubmit(event: FormEvent) {
