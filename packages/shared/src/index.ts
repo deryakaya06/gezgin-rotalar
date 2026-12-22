@@ -5,3 +5,4 @@ export * from './recommend';
 export * from './route-optimizer';
 export * from './badges';
 export * from './stats';
+export * from './events';

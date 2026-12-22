@@ -7,6 +7,7 @@ import { useTheme } from '@/hooks/use-theme';
 const TONES = {
   primary: { background: 'primarySoft', text: 'primary' },
   accent: { background: 'accentSoft', text: 'accent' },
+  highlight: { background: 'highlightSoft', text: 'highlight' },
 } as const;
 
 /** Küçük, renkli bilgi etiketi (ör. "+10 puan", mekan adı). */

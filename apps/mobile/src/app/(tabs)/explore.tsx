@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { personalizeWeights, recommendLocations, type Location, type WithId } from '@repo/shared';
 
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 
@@ -168,6 +169,25 @@ export default function ExploreScreen() {
         </ScrollView>
       )}
 
+      <Pressable
+        onPress={() => router.push('/events')}
+        accessibilityRole="button"
+        style={({ pressed }) => [
+          styles.eventsBanner,
+          { backgroundColor: theme.highlightSoft },
+          pressed && { opacity: 0.8 },
+        ]}
+      >
+        <Ionicons name="ticket-outline" size={22} color={theme.highlight} />
+        <View style={styles.eventsText}>
+          <ThemedText type="smallBold">Tiyatro ve Sergiler</ThemedText>
+          <ThemedText type="caption" themeColor="textSecondary">
+            İstanbul&apos;da bugün ve önümüzdeki günlerde sahnede ve sergide olanlar
+          </ThemedText>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={theme.textSecondary} />
+      </Pressable>
+
       <Button
         title="Mekan Öner ve Oyla"
         variant="outline"
@@ -275,6 +295,14 @@ function categoryEmoji(category?: string) {
 }
 
 const styles = StyleSheet.create({
+  eventsBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.three,
+    padding: Spacing.three,
+    borderRadius: Radius.medium,
+  },
+  eventsText: { flex: 1 },
   container: { flex: 1 },
   safeArea: { ...ContentColumn, flex: 1, paddingHorizontal: Spacing.four, paddingTop: Spacing.four },
   header: { gap: Spacing.three, marginBottom: Spacing.three },

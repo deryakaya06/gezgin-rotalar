@@ -17,6 +17,8 @@ import { ThemedCalendar } from '@/components/themed-calendar';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { TripRoute } from '@/components/trip-route';
+import { PlanEventsCard, eventNoteLine } from '@/components/plan-events-card';
+import { TripWeatherCard, type WeatherRegion } from '@/components/weather-card';
 import { BackButton } from '@/components/ui/back-button';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -32,6 +34,35 @@ import { fetchFollowList } from '@/services/users';
 import { dayKey } from '@/utils/route';
 
 const VISIBLE_RESULTS = 6;
+/** Mekanların bulunduğu il; durak yokken MGM'nin bu il için genel hava durumu gösterilir. */
+const CITY = 'İstanbul';
+const CITY_REGION: WeatherRegion = {
+  key: 'il',
+  label: `${CITY} geneli`,
+  detail: `${CITY} geneli · durak ekleyince o bölgenin hava durumu gösterilir`,
+  target: { city: CITY },
+};
+
+/**
+ * Durakların ilçeleri (ilk görünme sırasıyla); her ilçe, o ilçedeki ilk durağın
+ * koordinatına en yakın istasyondan gösterilir. Sonda il geneli de seçilebilir.
+ */
+function weatherRegions(stops: WithId<Location>[]): WeatherRegion[] {
+  const groups = new Map<string, WithId<Location>[]>();
+  for (const stop of stops) {
+    if (!stop.coordinates) continue;
+    const name = stop.district || stop.name;
+    groups.set(name, [...(groups.get(name) ?? []), stop]);
+  }
+  if (groups.size === 0) return [CITY_REGION];
+  const regions = [...groups].map(([name, group]) => ({
+    key: `ilce:${name}`,
+    label: name,
+    detail: `${name} · ${group.map((s) => s.name).join(', ')}`,
+    target: group[0].coordinates!,
+  }));
+  return [...regions, { ...CITY_REGION, detail: `${CITY} geneli` }];
+}
 
 /** /plan-trip?date=2026-12-05 — ileri tarihli gezi planı formu. */
 export default function PlanTripScreen() {
@@ -80,6 +111,11 @@ export default function PlanTripScreen() {
 
   // Koordinatı olan duraklar rotaya girer; olmayanlar sırada kalır ama haritaya ve sıralamaya katılmaz.
   const routed = selected.filter((l) => l.coordinates);
+  const regions = useMemo(() => weatherRegions(selected), [selected]);
+  const stopDistricts = useMemo(
+    () => [...new Set(selected.flatMap((l) => (l.district ? [l.district] : [])))],
+    [selected]
+  );
 
   function changeStops(update: (prev: WithId<Location>[]) => WithId<Location>[]) {
     setOptimizeNote('');
@@ -173,6 +209,25 @@ export default function PlanTripScreen() {
               onDayPress={(day) => setDate(day.dateString)}
             />
           </Card>
+
+          <TripWeatherCard
+            regions={regions}
+            date={date}
+            today={today}
+            onSelectDate={setDate}
+          />
+
+          <PlanEventsCard
+            date={date}
+            districts={stopDistricts}
+            onAddToNote={(event) =>
+              setNote((prev) => {
+                const line = eventNoteLine(event);
+                if (prev.includes(line)) return prev;
+                return (prev ? `${prev}\n${line}` : line).slice(0, 500);
+              })
+            }
+          />
 
           <ThemedText type="defaultSemiBold">
             Duraklar ({selected.length}/{MAX_TRIP_STOPS})
