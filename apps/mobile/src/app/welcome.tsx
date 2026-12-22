@@ -16,7 +16,7 @@ export default function WelcomeScreen() {
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
         <ThemedText type="subtitle" style={styles.centered}>
-          Hoş geldin{profile ? `, ${profile.displayName}` : ''}! 🎉
+          Hoş geldin{profile ? `, ${profile.displayName}` : ''}!
         </ThemedText>
         <ThemedText themeColor="textSecondary" style={styles.centered}>
           {"Gezgin Rotalar'a başarıyla katıldın. Maceraya hazır mısın?"}

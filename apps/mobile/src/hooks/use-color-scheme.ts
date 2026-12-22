@@ -1,1 +1,1 @@
-export { useColorScheme } from 'react-native';
+export { selectTheme, useColorScheme } from './theme-preference';

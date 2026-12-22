@@ -1,4 +1,5 @@
-import { StyleSheet, useColorScheme, type StyleProp, type ViewStyle } from 'react-native';
+import { useColorScheme } from '@/hooks/use-color-scheme';
+import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import MapView, { Marker, type Region } from 'react-native-maps';
 import type { Location, WithId } from '@repo/shared';
 

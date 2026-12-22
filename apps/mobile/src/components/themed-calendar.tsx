@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import { useColorScheme } from 'react-native';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { Calendar, LocaleConfig } from 'react-native-calendars';
 
 import { BodyFamily } from '@/constants/theme';

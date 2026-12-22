@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from 'react';
-import { StyleSheet, useColorScheme, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { estimateTrip, formatMinutes, WALKING_DETOUR, type Location, type WithId } from '@repo/shared';
 
@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { RouteColors, Spacing } from '@/constants/theme';
 import { useRouteAnimation } from '@/hooks/use-route-animation';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
 import type { MapRoute } from '@/utils/route';
 

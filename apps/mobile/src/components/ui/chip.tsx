@@ -4,7 +4,6 @@ import { ThemedText } from '@/components/themed-text';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
-/** Seçilebilir sekme/filtre: yuvarlak hap; seçili olan adaçayı yeşili zemin üstünde beyaz yazıyla. */
 export function Chip({
   label,
   selected,

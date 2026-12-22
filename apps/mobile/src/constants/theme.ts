@@ -2,74 +2,69 @@ import '@/global.css';
 
 import { Platform } from 'react-native';
 
-/**
- * Uygulamanın tek renk paleti — "Pastel": krem zemin, adaçayı yeşili ana renk,
- * pudra pembe vurgu ve eylem düğmeleri. Koyu modda sıcak kahve-siyah zemin.
- * Ekranlar renkleri useTheme() ile okur; bileşenlerde sabit renk (#...) yazılmaz.
- */
 export const Colors = {
   light: {
-    text: '#3E3A39',
-    textSecondary: '#8A8380',
-    background: '#FBF6F1',
-    /** Kartların ve metin kutularının zemini (kremin üstünde beyaz). */
-    surface: '#FFFFFF',
-    backgroundElement: '#F3E9E2',
-    backgroundSelected: '#EADDD4',
-    border: '#F0E6DF',
-    placeholder: '#B3AAA5',
-    /** Kartların altındaki yumuşak pembe gölge. */
-    shadow: '#E8A3A1',
+    text: '#101E48',
+    textSecondary: '#566580',
+    background: '#F4F7FD',
 
-    primary: '#5F7D69',
+    surface: '#FFFFFF',
+    backgroundElement: '#E8EEF9',
+    backgroundSelected: '#DCE4FF',
+    border: '#DCE4F2',
+    placeholder: '#697694',
+
+    shadow: '#142B71',
+
+    primary: '#173DBD',
     onPrimary: '#FFFFFF',
-    primarySoft: '#E6EEE8',
-    accent: '#7C9A86',
-    accentSoft: '#EEF3EF',
-    highlight: '#D9827F',
-    highlightSoft: '#FBE9E7',
-    /** Check-in gibi ana eylem düğmeleri: pudra pembe üstünde koyu yazı. */
-    cta: '#E8A3A1',
-    onCta: '#3E3A39',
-    danger: '#B4544B',
+    primarySoft: '#E3EBFF',
+    accent: '#00766D',
+    accentSoft: '#D7F6EE',
+    highlight: '#C74232',
+    highlightSoft: '#FFE7DE',
+
+    cta: '#173DBD',
+    onCta: '#FFFFFF',
+    danger: '#BA293E',
   },
   dark: {
-    text: '#F3EBE6',
-    textSecondary: '#ABA19C',
-    background: '#1C1817',
-    surface: '#262120',
-    backgroundElement: '#302A28',
-    backgroundSelected: '#3B3431',
-    border: '#352E2C',
-    placeholder: '#7D7471',
-    shadow: '#000000',
+    text: '#F2F6FF',
+    textSecondary: '#AABBD8',
+    background: '#09132C',
+    surface: '#121F40',
+    backgroundElement: '#1C2D52',
+    backgroundSelected: '#283C68',
+    border: '#2B4166',
+    placeholder: '#A2B3CE',
+    shadow: '#000617',
 
-    primary: '#A7C2AE',
-    onPrimary: '#1C1817',
-    primarySoft: '#2A322C',
-    accent: '#A7C2AE',
-    accentSoft: '#252C27',
-    highlight: '#EBA9A6',
-    highlightSoft: '#3A2927',
-    cta: '#EBA9A6',
-    onCta: '#1C1817',
-    danger: '#E58C80',
+    primary: '#9FBDFF',
+    onPrimary: '#0A1B50',
+    primarySoft: '#203869',
+    accent: '#66E4CB',
+    accentSoft: '#103F48',
+    highlight: '#FFAC91',
+    highlightSoft: '#552C36',
+    cta: '#345DED',
+    onCta: '#FFFFFF',
+    danger: '#FF96A4',
   },
 } as const;
 
 /** Fotoğrafın üzerine binen yazı ve etiketler; fotoğraf her temada aynı göründüğü için sabit. */
 export const OnPhoto = {
-  scrim: 'rgba(40, 30, 28, 0.55)',
+  scrim: 'rgba(6, 18, 53, 0.55)',
   text: '#FFFFFF',
   textSoft: 'rgba(255, 255, 255, 0.85)',
   rating: '#FFD9D4',
   badge: 'rgba(255, 255, 255, 0.9)',
-  badgeText: '#5F7D69',
+  badgeText: '#173DBD',
 } as const;
 
 /** Takvimdeki rotalar: ilk renk kullanıcının, diğerleri birlikte gösterilen kişilerin. */
 export const RouteColors = {
-  light: ['#D9827F', '#5F7D69', '#5E84B5', '#B98A2F'],
+  light: ['#D9827F', '#173DBD', '#5E84B5', '#B98A2F'],
   dark: ['#EBA9A6', '#A7C2AE', '#9DBDE6', '#E3C075'],
 } as const;
 
@@ -111,7 +106,7 @@ export const Spacing = {
 } as const;
 
 export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
-export const MaxContentWidth = 600;
+export const MaxContentWidth = 790;
 
 /**
  * Ekran içeriğini en fazla MaxContentWidth genişlikte ortalar. Telefonda etkisizdir;
@@ -130,8 +125,8 @@ export const Radius = {
   pill: 999,
 } as const;
 
-/** Başlıklar için yumuşak hatlı serif (Lora); yüklenmesi app/_layout.tsx'te. */
-export const DisplayFamily = 'Lora_600SemiBold';
+/** Başlıklar için yumuşak hatlı Nunito; yüklenmesi app/_layout.tsx'te. */
+export const DisplayFamily = 'Nunito_800ExtraBold';
 
 /** Gövde yazısı Nunito'nun ağırlıkları; yüklenmeleri app/_layout.tsx'te. */
 export const BodyFamily = {

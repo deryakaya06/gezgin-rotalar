@@ -1,5 +1,5 @@
 import { collection, doc, getDoc, getDocs } from 'firebase/firestore';
-import { COLLECTIONS, type Location, type WithId } from '@repo/shared';
+import { searchKey, COLLECTIONS, type Location, type WithId } from '@repo/shared';
 
 import { db } from '@/firebase';
 import { withOfflineFallback } from '@/services/offline-cache';
@@ -49,6 +49,7 @@ export async function fetchLocation(id: string): Promise<WithId<Location> | null
 export function directionsUrl(location: Location, platform: 'ios' | 'android' | string) {
   const { latitude, longitude } = location.coordinates!;
   const label = encodeURIComponent(location.name);
+  if (platform === 'web') return `https://www.google.com/maps/dir/?api=1&destination=${latitude},${longitude}`;
   return platform === 'ios'
     ? `maps:?daddr=${latitude},${longitude}&q=${label}`
     : `geo:0,0?q=${latitude},${longitude}(${label})`;
@@ -70,14 +71,14 @@ export function filterLocations(
   locations: WithId<Location>[],
   { search, filter, district }: { search: string; filter: LocationFilter; district: string | null }
 ) {
-  const q = search.trim().toLocaleLowerCase('tr');
+  const q = searchKey(search).replace(/\bcafe\b/g, 'kafe');
   return locations.filter((l) => {
     if (district && l.district !== district) return false;
     if (filter === 'Yüksek Puanlı (4.5+)' && (l.rating ?? 0) < 4.5) return false;
     if (filter === 'Ücretsiz Giriş' && !l.isFree) return false;
     if (!q) return true;
     return [l.name, l.district, l.category].some((field) =>
-      field?.toLocaleLowerCase('tr').includes(q)
+      searchKey(field ?? '').includes(q)
     );
   });
 }

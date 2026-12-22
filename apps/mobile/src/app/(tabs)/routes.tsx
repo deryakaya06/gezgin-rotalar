@@ -14,6 +14,7 @@ import { COLLECTIONS, type CheckIn, type WithId } from '@repo/shared';
 
 import { CheckInPhoto } from '@/components/check-in-photo';
 import { DeleteCheckInButton } from '@/components/delete-check-in-button';
+import { localPhoto, PlacePhoto } from '@/components/place-photo';
 import { LoadError } from '@/components/load-error';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -121,6 +122,8 @@ export default function RoutesScreen() {
               <Card style={styles.card}>
                 {item.photoUrl ? (
                   <CheckInPhoto url={item.photoUrl} size={240} style={styles.cardPhoto} />
+                ) : localPhoto(item.locationName) ? (
+                  <PlacePhoto name={item.locationName} style={styles.cardPhoto} />
                 ) : (
                   <View style={[styles.cardIcon, { backgroundColor: theme.accentSoft }]}>
                     <ThemedText style={styles.cardEmoji}>📍</ThemedText>

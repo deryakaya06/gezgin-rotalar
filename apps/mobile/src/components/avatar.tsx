@@ -1,4 +1,4 @@
-import { StyleSheet, useColorScheme, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import type { AccountType } from '@repo/shared';
@@ -6,10 +6,7 @@ import type { AccountType } from '@repo/shared';
 import { useTheme } from '@/hooks/use-theme';
 import { photoThumbnail } from '@/services/photos';
 
-/**
- * Profil fotoğrafı; yoksa Instagram'daki gibi gri daire içinde sade bir siluet.
- * accountType şimdilik yalnızca erişilebilirlik etiketinde kullanılır.
- */
+/** Profil fotoğrafı; yoksa hesap türüne göre renkli daire içinde simge. */
 export function Avatar({
   photoUrl,
   accountType,
@@ -20,7 +17,6 @@ export function Avatar({
   size: number;
 }) {
   const theme = useTheme();
-  const scheme = useColorScheme();
   const shape = { width: size, height: size, borderRadius: size / 2 };
   const label = accountType === 'couple' ? 'Çift hesabı' : 'Arkadaş grubu';
 
@@ -39,20 +35,23 @@ export function Avatar({
 
   return (
     <View
-      style={[styles.fallback, shape, { backgroundColor: theme.backgroundSelected }]}
+      style={[
+        styles.fallback,
+        shape,
+        { backgroundColor: accountType === 'couple' ? theme.primarySoft : theme.accentSoft },
+      ]}
       accessibilityLabel={`${label}, profil fotoğrafı yok`}
     >
-      {/* Siluet biraz aşağıda durur; omuzlar dairenin kenarında kesilir. */}
+      {/* Fotoğraf yoksa hesap türü simgesi: çiftlere kalp, arkadaş gruplarına kişiler. */}
       <Ionicons
-        name="person"
-        size={size * 0.8}
-        color={scheme === 'dark' ? theme.placeholder : theme.background}
-        style={{ marginTop: size * 0.28 }}
+        name={accountType === 'couple' ? 'heart' : 'people'}
+        size={size * 0.54}
+        color={accountType === 'couple' ? theme.primary : theme.accent}
       />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  fallback: { alignItems: 'center', overflow: 'hidden' },
+  fallback: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
 });

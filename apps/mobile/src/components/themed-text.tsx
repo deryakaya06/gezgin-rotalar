@@ -64,7 +64,6 @@ export function ThemedText({ style, type = 'default', themeColor, ...rest }: The
   );
 }
 
-/** Başlık türleri serif (Lora), geri kalanı Nunito. */
 const DISPLAY_TYPES = new Set<string>(['title', 'subtitle', 'heading']);
 
 function typeStyles(type: NonNullable<ThemedTextProps['type']>) {

@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 
 import { Avatar } from '@/components/avatar';
 import { CheckInPhoto } from '@/components/check-in-photo';
+import { PlacePhoto } from '@/components/place-photo';
 import { DeleteCheckInButton } from '@/components/delete-check-in-button';
 import { LikeButton } from '@/components/like-button';
 import { ReportCheckInButton } from '@/components/report-check-in-button';
@@ -11,7 +12,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Card } from '@/components/ui/card';
 import { Tag } from '@/components/ui/tag';
 import { VoiceNotePlayer } from '@/components/voice-note';
-import { Spacing } from '@/constants/theme';
+import { Radius, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth';
 import { useTheme } from '@/hooks/use-theme';
 import type { FeedItem } from '@/services/feed';
@@ -78,7 +79,11 @@ export function CheckInCard({
         </ThemedText>
       ) : null}
 
-      {item.photoUrl ? <CheckInPhoto url={item.photoUrl} /> : null}
+      {item.photoUrl ? (
+        <CheckInPhoto url={item.photoUrl} />
+      ) : (
+        <PlacePhoto name={item.locationName} style={styles.placePhoto} />
+      )}
 
       {item.note ? <ThemedText type="small">{item.note}</ThemedText> : null}
       {item.voiceNoteUrl && item.voiceNoteSeconds ? (
@@ -111,6 +116,7 @@ export function CheckInCard({
 }
 
 const styles = StyleSheet.create({
+  placePhoto: { width: '100%', aspectRatio: 1.65, borderRadius: Radius.medium },
   card: { gap: Spacing.two },
   topRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   headerRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },

@@ -10,11 +10,12 @@ import { BlockButton } from '@/components/block-button';
 import { FollowButton } from '@/components/follow-button';
 import { ProfileSummary } from '@/components/profile-summary';
 import { CheckInPhoto } from '@/components/check-in-photo';
+import { PlacePhoto } from '@/components/place-photo';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BackButton } from '@/components/ui/back-button';
 import { Card } from '@/components/ui/card';
-import { ContentColumn, Spacing } from '@/constants/theme';
+import { ContentColumn, Radius, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth';
 import { db } from '@/firebase';
 import { useBlockedUsers } from '@/hooks/use-blocked-users';
@@ -94,7 +95,11 @@ export default function UserProfileScreen() {
               <ThemedText type="caption" themeColor="textSecondary">
                 {formatDate(item.createdAt)}
               </ThemedText>
-              {item.photoUrl ? <CheckInPhoto url={item.photoUrl} style={styles.photo} /> : null}
+              {item.photoUrl ? (
+                <CheckInPhoto url={item.photoUrl} style={styles.photo} />
+              ) : (
+                <PlacePhoto name={item.locationName} style={styles.placePhoto} />
+              )}
               {item.note ? <ThemedText type="small">{item.note}</ThemedText> : null}
             </Card>
           )}
@@ -124,5 +129,6 @@ const styles = StyleSheet.create({
   list: { gap: Spacing.three, paddingBottom: Spacing.four },
   card: { gap: Spacing.one },
   photo: { marginTop: Spacing.two },
+  placePhoto: { width: '100%', aspectRatio: 1.65, borderRadius: Radius.medium, marginTop: Spacing.two },
   emptyText: { textAlign: 'center', marginTop: Spacing.four },
 });

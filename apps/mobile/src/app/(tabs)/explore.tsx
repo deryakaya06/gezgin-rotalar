@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { FlatList, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { personalizeWeights, recommendLocations, type Location, type WithId } from '@repo/shared';
 
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 
 import { LoadError } from '@/components/load-error';
 import { LocationMap } from '@/components/location-map';
+import { localPhoto, PlacePhoto } from '@/components/place-photo';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui/button';
@@ -21,7 +21,6 @@ import { useAuth } from '@/context/auth';
 import { useDismissedPlaces } from '@/hooks/use-dismissed-places';
 import { useRecommender } from '@/hooks/use-recommender';
 import { useTheme } from '@/hooks/use-theme';
-import { photoThumbnail } from '@/services/photos';
 import {
   LOCATION_FILTERS,
   districtsOf,
@@ -31,6 +30,10 @@ import {
 } from '@/services/locations';
 
 export default function ExploreScreen() {
+  // Geniş ekranda (web, tablet) mekanlar 2-3 sütunlu ızgarada; web'de yan menü genişliği düşülür.
+  const { width } = useWindowDimensions();
+  const available = width - (Platform.OS === 'web' && width >= 900 ? 258 : 0);
+  const columns = available >= 1060 ? 3 : available >= 690 ? 2 : 1;
   const router = useRouter();
   const theme = useTheme();
   const [view, setView] = useState<'list' | 'map'>('list');
@@ -94,7 +97,7 @@ export default function ExploreScreen() {
   const header = (
     <View style={styles.header}>
       <View style={styles.titleRow}>
-        <ThemedText type="subtitle">Şehri Keşfet</ThemedText>
+        <ThemedText type="subtitle">İstanbul’u Keşfet</ThemedText>
         <View style={styles.viewToggle}>
           <Chip label="Liste" selected={view === 'list'} onPress={() => setView('list')} />
           <Chip label="Harita" selected={view === 'map'} onPress={() => setView('map')} />
@@ -129,13 +132,8 @@ export default function ExploreScreen() {
                 accessibilityLabel={`${location.name}. ${reasons[0]}`}
               >
                 <View style={[styles.pickCover, { backgroundColor: theme.backgroundElement }]}>
-                  {location.coverPhotoUrl ? (
-                    <Image
-                      source={{ uri: photoThumbnail(location.coverPhotoUrl, 400, 260) }}
-                      style={StyleSheet.absoluteFill}
-                      contentFit="cover"
-                      transition={150}
-                    />
+                  {location.coverPhotoUrl || localPhoto(location.name) ? (
+                    <PlacePhoto name={location.name} url={location.coverPhotoUrl} style={StyleSheet.absoluteFill} />
                   ) : (
                     <ThemedText style={styles.coverEmoji}>{categoryEmoji(location.category)}</ThemedText>
                   )}
@@ -257,7 +255,7 @@ export default function ExploreScreen() {
 
   return (
     <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView style={[styles.safeArea, styles.wide]}>
         {view === 'map' ? (
           <View style={styles.mapContainer}>
             {header}
@@ -265,12 +263,16 @@ export default function ExploreScreen() {
           </View>
         ) : (
           <FlatList
+            key={columns}
+            numColumns={columns}
+            columnWrapperStyle={columns > 1 ? styles.columns : undefined}
             data={visible}
             keyExtractor={(item) => item.id}
             contentContainerStyle={styles.list}
             keyboardShouldPersistTaps="handled"
             ListHeaderComponent={header}
             renderItem={({ item, index }) => (
+              <View style={{ width: columns === 3 ? '32%' : columns === 2 ? '49%' : '100%' }}>
               <FadeInItem index={index}>
                 <PressableScale
                   style={styles.card}
@@ -279,14 +281,8 @@ export default function ExploreScreen() {
                   accessibilityLabel={`${item.name}, ${[item.category, item.district].filter(Boolean).join(', ')}`}
                 >
                   <View style={[styles.cover, { backgroundColor: theme.backgroundElement }]}>
-                    {item.coverPhotoUrl ? (
-                      <Image
-                        source={{ uri: photoThumbnail(item.coverPhotoUrl, 800, 600) }}
-                        style={StyleSheet.absoluteFill}
-                        contentFit="cover"
-                        transition={150}
-                        accessibilityIgnoresInvertColors
-                      />
+                    {item.coverPhotoUrl || localPhoto(item.name) ? (
+                      <PlacePhoto name={item.name} url={item.coverPhotoUrl} style={StyleSheet.absoluteFill} />
                     ) : (
                       <ThemedText style={styles.coverEmoji}>{categoryEmoji(item.category)}</ThemedText>
                     )}
@@ -318,6 +314,7 @@ export default function ExploreScreen() {
                   </View>
                 </PressableScale>
               </FadeInItem>
+              </View>
             )}
             ListEmptyComponent={
               loading ? undefined : loadFailed ? (
@@ -364,7 +361,15 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   safeArea: { ...ContentColumn, flex: 1, paddingHorizontal: Spacing.four, paddingTop: Spacing.four },
   header: { gap: Spacing.three, marginBottom: Spacing.three },
-  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  titleRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.two,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  columns: { justifyContent: 'space-between' },
+  wide: { maxWidth: 1140 },
   viewToggle: { flexDirection: 'row', gap: Spacing.two },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   districtRow: { gap: Spacing.two, paddingRight: Spacing.four },

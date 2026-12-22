@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
 // Ağırlıklar tek tek içe aktarılır; paketin kökü 7 ağırlığın hepsini uygulamaya katar.
-import { Lora_600SemiBold } from '@expo-google-fonts/lora/600SemiBold';
 import { Nunito_500Medium } from '@expo-google-fonts/nunito/500Medium';
 import { Nunito_600SemiBold } from '@expo-google-fonts/nunito/600SemiBold';
 import { Nunito_700Bold } from '@expo-google-fonts/nunito/700Bold';
@@ -8,11 +7,12 @@ import { Nunito_800ExtraBold } from '@expo-google-fonts/nunito/800ExtraBold';
 import { useFonts } from 'expo-font';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useColorScheme } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 
 import { OfflineStatus } from '@/components/offline-status';
 import { Colors } from '@/constants/theme';
 import { AuthProvider, useAuth } from '@/context/auth';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 
 SplashScreen.preventAutoHideAsync();
 SplashScreen.setOptions({ fade: true, duration: 300 });
@@ -47,6 +47,7 @@ export default function RootLayout() {
   return (
     <AuthProvider>
       <ThemeProvider value={colorScheme === 'dark' ? DarkNavTheme : LightNavTheme}>
+        <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
         <RootNavigator />
       </ThemeProvider>
     </AuthProvider>
@@ -60,7 +61,6 @@ function RootNavigator() {
     Nunito_600SemiBold,
     Nunito_700Bold,
     Nunito_800ExtraBold,
-    Lora_600SemiBold,
   });
   // Yazı tipi yüklenemezse sistem yazısıyla devam edilir.
   const ready = !initializing && (fontsLoaded || !!fontError);

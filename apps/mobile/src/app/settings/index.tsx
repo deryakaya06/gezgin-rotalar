@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, useColorScheme, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
@@ -12,6 +12,7 @@ import { Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth';
 import { auth } from '@/firebase';
 import { useBlockedUsers } from '@/hooks/use-blocked-users';
+import { selectTheme, useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
 import { subscribeCloseFriends } from '@/services/close-friends';
 import { clearOffline } from '@/services/offline-cache';
@@ -82,7 +83,8 @@ export default function SettingsScreen() {
         <SettingsRow
           icon={scheme === 'dark' ? 'moon-outline' : 'sunny-outline'}
           label="Görünüm"
-          value={`${scheme === 'dark' ? 'Koyu' : 'Açık'} (cihaz ayarı)`}
+          value={scheme === 'dark' ? 'Koyu' : 'Açık'}
+          onPress={() => selectTheme(scheme === 'dark' ? 'light' : 'dark')}
         />
         <SettingsRow icon="information-circle-outline" label="Sürüm" value={Constants.expoConfig?.version ?? '—'} />
       </SettingsSection>

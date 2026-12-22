@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, type Href } from 'expo-router';
 
 import { BadgeShelf } from '@/components/badge-shelf';
+import { ThemeSwitch } from '@/components/brand';
 import { ProfileSummary } from '@/components/profile-summary';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -51,6 +52,7 @@ export default function ProfileScreen() {
             <ThemedText type="subtitle" style={styles.title}>
               Profil
             </ThemedText>
+            <ThemeSwitch />
             <HeaderButton icon="trophy-outline" label="Lider tablosu" href="/leaderboard" />
             <HeaderButton icon="menu" label="Ayarlar ve gizlilik" href="/settings" />
           </View>

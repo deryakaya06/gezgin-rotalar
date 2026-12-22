@@ -1,16 +1,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  FlatList,
+  Platform,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { COLLECTIONS, LOCATION_CATEGORIES, type UserProfile, type WithId } from '@repo/shared';
 
+import { Brand, ThemeSwitch } from '@/components/brand';
 import { CheckInCard } from '@/components/check-in-card';
 import { NotificationBell } from '@/components/notification-bell';
 import { SuggestedTravelers } from '@/components/suggested-travelers';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { Planner, TravelHome } from '@/components/travel-home';
 import { Card } from '@/components/ui/card';
 import { Chip } from '@/components/ui/chip';
 import { FadeInItem } from '@/components/ui/motion';
@@ -56,7 +67,11 @@ export default function HomeScreen() {
 
   const router = useRouter();
   const theme = useTheme();
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
+  // Web'de geniş ekranda yan menü var; daha da genişse akışın yanında takvim (Planner) durur.
+  const { width } = useWindowDimensions();
+  const sidebar = Platform.OS === 'web' && width >= 900;
+  const planner = width >= (sidebar ? 1180 : 950);
   const uid = user?.uid;
   const { ids: blockedList, blockedIds } = useBlockedUsers();
   const { data: recommender } = useRecommender();
@@ -268,8 +283,15 @@ export default function HomeScreen() {
 
   return (
     <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView
+        style={[
+          styles.safeArea,
+          styles.homeRow,
+          { maxWidth: planner ? 1180 : 790, paddingHorizontal: width < 520 ? 15 : Spacing.four },
+        ]}
+      >
         <FlatList
+          style={[styles.feedColumn, planner && styles.feedBesidePlanner]}
           data={visible}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.list}
@@ -285,11 +307,15 @@ export default function HomeScreen() {
             <>
               <View style={styles.headerRow}>
                 <View style={styles.headerText}>
-                  <ThemedText type="subtitle">Gezgin Rotalar</ThemedText>
-                  <ThemedText type="caption" themeColor="textSecondary" style={styles.headerSubtitle}>
-                    AKIŞ
-                  </ThemedText>
+                  {sidebar ? (
+                    <ThemedText type="subtitle" numberOfLines={1}>
+                      Merhaba, {profile?.displayName || 'Gezgin'}
+                    </ThemedText>
+                  ) : (
+                    <Brand />
+                  )}
                 </View>
+                {sidebar ? null : <ThemeSwitch />}
                 <NotificationBell />
                 <Pressable
                   onPress={() => router.push('/search')}
@@ -305,6 +331,9 @@ export default function HomeScreen() {
                   <Ionicons name="search" size={20} color={theme.text} />
                 </Pressable>
               </View>
+
+              <TravelHome />
+
 
               <View style={styles.tabRow}>
                 <Chip label="Keşfet" selected={mode === 'kesfet'} onPress={() => selectMode('kesfet')} />
@@ -382,6 +411,7 @@ export default function HomeScreen() {
             </ThemedText>
           }
         />
+        {planner ? <Planner /> : null}
       </SafeAreaView>
     </ThemedView>
   );
@@ -436,7 +466,9 @@ const styles = StyleSheet.create({
   },
   badgeText: { fontSize: 11, lineHeight: 14, fontWeight: 700 },
   pressed: { opacity: 0.7 },
-  headerSubtitle: { letterSpacing: 1 },
+  homeRow: { flexDirection: 'row' },
+  feedColumn: { flex: 1, minWidth: 0 },
+  feedBesidePlanner: { marginRight: 18 },
   tabRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, marginBottom: Spacing.three },
   spacer: { flex: 1 },
   summary: { marginBottom: Spacing.three },

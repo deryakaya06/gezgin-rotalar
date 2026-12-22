@@ -26,10 +26,17 @@ export default function LeafletMap({ locations, onSelect, initialRegion, interac
   const theme = useTheme();
   const region = initialRegion ?? ISTANBUL_REGION;
 
+  const points = locations.flatMap((l) =>
+    l.coordinates ? [[l.coordinates.latitude, l.coordinates.longitude] as [number, number]] : [],
+  );
+  const view =
+    !initialRegion && points.length > 0
+      ? { bounds: points, boundsOptions: { padding: [32, 32] as [number, number], maxZoom: 14 } }
+      : { center: [region.latitude, region.longitude] as [number, number], zoom: zoomFor(region) };
   return (
     <MapContainer
-      center={[region.latitude, region.longitude]}
-      zoom={zoomFor(region)}
+      key={JSON.stringify(points)}
+      {...view}
       style={{ width: '100%', height: '100%' }}
       dragging={interactive}
       scrollWheelZoom={interactive}
@@ -84,7 +91,7 @@ export default function LeafletMap({ locations, onSelect, initialRegion, interac
               </Popup>
             ) : null}
           </CircleMarker>
-        ) : null
+        ) : null,
       )}
     </MapContainer>
   );

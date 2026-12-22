@@ -6,7 +6,6 @@ import { useTheme } from '@/hooks/use-theme';
 
 type ButtonProps = Omit<PressableProps, 'style' | 'children'> & {
   title: string;
-  /** primary: dolu pudra pembe (ana eylem), outline: adaçayı yeşili çerçeveli. */
   variant?: 'primary' | 'outline';
   size?: 'small' | 'large';
   style?: StyleProp<ViewStyle>;
@@ -56,15 +55,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   large: {
-    borderRadius: Radius.pill,
+    borderRadius: Radius.medium,
     paddingVertical: 14,
     paddingHorizontal: Spacing.four,
   },
   small: {
-    borderRadius: Radius.pill,
+    borderRadius: Radius.medium,
     paddingVertical: 6,
     paddingHorizontal: 14,
   },
-  text: { fontWeight: 600, letterSpacing: 0.3 },
+  text: { fontWeight: 800, letterSpacing: 0.3 },
   dimmed: { opacity: 0.6 },
 });

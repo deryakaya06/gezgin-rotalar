@@ -13,6 +13,7 @@ import {
   type WithId,
 } from '@repo/shared';
 
+import { PlacePhoto } from '@/components/place-photo';
 import { ThemedCalendar } from '@/components/themed-calendar';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -33,7 +34,7 @@ import { createPlannedTrip } from '@/services/trips';
 import { fetchFollowList } from '@/services/users';
 import { dayKey } from '@/utils/route';
 
-const VISIBLE_RESULTS = 6;
+const VISIBLE_RESULTS = 12;
 /** Mekanların bulunduğu il; durak yokken MGM'nin bu il için genel hava durumu gösterilir. */
 const CITY = 'İstanbul';
 const CITY_REGION: WeatherRegion = {
@@ -249,6 +250,7 @@ export default function PlanTripScreen() {
               <ThemedText type="smallBold" style={{ color: theme.primary }}>
                 {index + 1}
               </ThemedText>
+              <PlacePhoto name={location.name} url={location.coverPhotoUrl} />
               <ThemedText style={styles.rowText}>{location.name}</ThemedText>
               {index > 0 ? (
                 <Pressable
@@ -317,6 +319,7 @@ export default function PlanTripScreen() {
                     pressed && styles.pressed,
                   ]}
                 >
+                  <PlacePhoto name={location.name} url={location.coverPhotoUrl} />
                   <View style={styles.rowText}>
                     <ThemedText type="small">{location.name}</ThemedText>
                     {location.district ? (

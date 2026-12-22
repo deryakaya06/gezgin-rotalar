@@ -1,3 +1,4 @@
+import { PlacePhoto } from '@/components/place-photo';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -32,7 +33,6 @@ const LIST_SIZE = 15;
 type Choice = RecommendationStrategy | 'ogrenilmis';
 const LEARNED_LABEL = 'Öğrenilmiş (ML)';
 
-
 const SIGNAL_LABELS: Record<keyof SignalWeights, string> = {
   collaborative: 'Benzer gezginler',
   content: 'Zevkine uyum',
@@ -48,8 +48,12 @@ function SignalBar({ label, value, weight }: { label: string; value: number; wei
       <ThemedText type="caption" themeColor="textSecondary" style={styles.signalLabel}>
         {label}
       </ThemedText>
-      <View style={[styles.track, { backgroundColor: theme.backgroundElement, opacity: weight > 0 ? 1 : 0.4 }]}>
-        <View style={[styles.fill, { width: `${Math.round(value * 100)}%`, backgroundColor: theme.primary }]} />
+      <View
+        style={[styles.track, { backgroundColor: theme.backgroundElement, opacity: weight > 0 ? 1 : 0.4 }]}
+      >
+        <View
+          style={[styles.fill, { width: `${Math.round(value * 100)}%`, backgroundColor: theme.primary }]}
+        />
       </View>
       <ThemedText type="caption" themeColor="textSecondary" style={styles.signalValue}>
         {Math.round(value * 100)}
@@ -110,8 +114,11 @@ export default function RecommendationsScreen() {
     ];
     setEvaluation(
       rows
-        .map((row) => ({ label: row.label, ...evaluateHitRate(data.interactions, data.locations, { k: 5, weights: row.weights }) }))
-        .sort((a, b) => b.hitRate - a.hitRate)
+        .map((row) => ({
+          label: row.label,
+          ...evaluateHitRate(data.interactions, data.locations, { k: 5, weights: row.weights }),
+        }))
+        .sort((a, b) => b.hitRate - a.hitRate),
     );
   }
 
@@ -144,7 +151,11 @@ export default function RecommendationsScreen() {
           </ThemedText>
 
           <View style={styles.chips}>
-            <Chip label={LEARNED_LABEL} selected={strategy === 'ogrenilmis'} onPress={() => setStrategy('ogrenilmis')} />
+            <Chip
+              label={LEARNED_LABEL}
+              selected={strategy === 'ogrenilmis'}
+              onPress={() => setStrategy('ogrenilmis')}
+            />
             {(Object.keys(RECOMMENDATION_STRATEGIES) as RecommendationStrategy[]).map((key) => (
               <Chip
                 key={key}
@@ -158,9 +169,12 @@ export default function RecommendationsScreen() {
             <Card style={styles.learned}>
               <ThemedText type="smallBold">Modelin öğrendiği ağırlıklar</ThemedText>
               <ThemedText type="caption" themeColor="textSecondary">
-                Lojistik regresyon, gezginlerin gerçekten gittiği yerleri (pozitif) gitmedikleriyle
-                (negatif) karşılaştırarak hangi sinyalin önemli olduğunu öğrendi
-                {data ? ` (${data.learned.model.examples} örnek, kayıp ${data.learned.model.loss.toFixed(2)})` : ''}.
+                Lojistik regresyon, gezginlerin gerçekten gittiği yerleri (pozitif) gitmedikleriyle (negatif)
+                karşılaştırarak hangi sinyalin önemli olduğunu öğrendi
+                {data
+                  ? ` (${data.learned.model.examples} örnek, kayıp ${data.learned.model.loss.toFixed(2)})`
+                  : ''}
+                .
                 {personal && personal.model.examples > 0
                   ? ` "Bunu önerme" seçimlerinle sana göre ince ayar yapıldı.`
                   : ''}
@@ -180,7 +194,11 @@ export default function RecommendationsScreen() {
             </ThemedText>
           )}
           <View style={styles.chips}>
-            <Chip label="Gittiğim yerler de" selected={includeVisited} onPress={() => setIncludeVisited((v) => !v)} />
+            <Chip
+              label="Gittiğim yerler de"
+              selected={includeVisited}
+              onPress={() => setIncludeVisited((v) => !v)}
+            />
             <Chip label="Yalnızca ücretsiz" selected={freeOnly} onPress={() => setFreeOnly((v) => !v)} />
             <Chip label="Puan dökümü" selected={showDetails} onPress={() => setShowDetails((v) => !v)} />
           </View>
@@ -199,6 +217,7 @@ export default function RecommendationsScreen() {
                       <ThemedText type="smallBold" style={{ color: theme.primary }}>
                         {index + 1}
                       </ThemedText>
+                      <PlacePhoto name={location.name} url={location.coverPhotoUrl} />
                       <View style={styles.cardTitle}>
                         <ThemedText type="defaultSemiBold">{location.name}</ThemedText>
                         <ThemedText type="caption" themeColor="textSecondary">
@@ -228,7 +247,12 @@ export default function RecommendationsScreen() {
                     ))}
                     {showDetails
                       ? (Object.keys(SIGNAL_LABELS) as (keyof SignalWeights)[]).map((key) => (
-                          <SignalBar key={key} label={SIGNAL_LABELS[key]} value={rec.parts[key]} weight={weights[key]} />
+                          <SignalBar
+                            key={key}
+                            label={SIGNAL_LABELS[key]}
+                            value={rec.parts[key]}
+                            weight={weights[key]}
+                          />
                         ))
                       : null}
                   </Card>
@@ -268,18 +292,25 @@ export default function RecommendationsScreen() {
                 ağırlıklarını değiştirir.
               </ThemedText>
               <ThemedText type="small" themeColor="textSecondary">
-                4. Öğrenilmiş strateji: bu dört sinyalin ağırlıkları elle değil, lojistik regresyonla
-                veriden öğrenilir.
+                4. Öğrenilmiş strateji: bu dört sinyalin ağırlıkları elle değil, lojistik regresyonla veriden
+                öğrenilir.
               </ThemedText>
-              <Button title="Stratejileri Karşılaştır (isabet@5)" variant="outline" size="small" onPress={evaluate} />
+              <Button
+                title="Stratejileri Karşılaştır (isabet@5)"
+                variant="outline"
+                size="small"
+                onPress={evaluate}
+              />
               {evaluation ? (
                 evaluation[0]!.users === 0 ? (
-                  <ThemedText type="small">Değerlendirme için en az iki farklı mekana gitmiş kullanıcı yok.</ThemedText>
+                  <ThemedText type="small">
+                    Değerlendirme için en az iki farklı mekana gitmiş kullanıcı yok.
+                  </ThemedText>
                 ) : (
                   <View style={styles.evaluation}>
                     <ThemedText type="caption" themeColor="textSecondary">
-                      Birini dışarıda bırak testi: {evaluation[0]!.users} kullanıcının son gittiği mekan saklandı;
-                      ilk 5 öneride çıkma oranı:
+                      Birini dışarıda bırak testi: {evaluation[0]!.users} kullanıcının son gittiği mekan
+                      saklandı; ilk 5 öneride çıkma oranı:
                     </ThemedText>
                     {evaluation.map((row) => (
                       <SignalBar key={row.label} label={row.label} value={row.hitRate} weight={1} />

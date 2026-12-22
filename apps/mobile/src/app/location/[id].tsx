@@ -26,6 +26,7 @@ import {
 
 import { LocationMap } from '@/components/location-map';
 import { PhotoPicker } from '@/components/photo-picker';
+import { localPhoto } from '@/components/place-photo';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { WeatherCard } from '@/components/weather-card';
@@ -313,7 +314,11 @@ export default function LocationDetailScreen() {
       return other ? [{ location: other, similarity }] : [];
     });
 
-  const hasCover = !!location.coverPhotoUrl;
+  // Kapak fotoğrafı olmayan bilinen mekanlarda uygulamayla gelen fotoğraf kullanılır.
+  const local = location.coverPhotoUrl ? undefined : localPhoto(location.name);
+  const credit = local?.credit ?? location.coverPhotoCredit;
+  const link = local?.source ?? location.coverPhotoSource;
+  const hasCover = !!location.coverPhotoUrl || !!local;
 
   return (
     <ThemedView style={styles.container}>
@@ -331,7 +336,7 @@ export default function LocationDetailScreen() {
             <View style={styles.hero}>
               <Animated.View style={[StyleSheet.absoluteFill, heroStyle]}>
                 <Image
-                  source={{ uri: photoThumbnail(location.coverPhotoUrl!, 1200, 900) }}
+                  source={local?.image ?? { uri: photoThumbnail(location.coverPhotoUrl!, 1200, 900) }}
                   style={[StyleSheet.absoluteFill, { backgroundColor: theme.backgroundElement }]}
                   contentFit="cover"
                   transition={250}
@@ -354,15 +359,15 @@ export default function LocationDetailScreen() {
           >
             {hasCover ? null : <BackButton />}
 
-            {location.coverPhotoCredit ? (
+            {credit ? (
               <Pressable
-                disabled={!location.coverPhotoSource}
-                onPress={() => location.coverPhotoSource && Linking.openURL(location.coverPhotoSource)}
+                disabled={!link}
+                onPress={() => link && Linking.openURL(link)}
                 hitSlop={6}
               >
                 <ThemedText type="caption" themeColor="textSecondary">
-                  Fotoğraf: {location.coverPhotoCredit}
-                  {location.coverPhotoSource ? ' · Wikimedia Commons' : ''}
+                  Fotoğraf: {credit}
+                  {link ? ' · Wikimedia Commons' : ''}
                 </ThemedText>
               </Pressable>
             ) : null}
