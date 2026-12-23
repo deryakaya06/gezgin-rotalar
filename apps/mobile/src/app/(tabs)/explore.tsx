@@ -123,7 +123,7 @@ export default function ExploreScreen() {
         clearButtonMode="while-editing"
       />
 
-      {picks.length > 0 && !search ? (
+      {view === 'list' && picks.length > 0 && !search ? (
         <View style={styles.picks}>
           <View style={styles.picksHead}>
             <ThemedText type="heading">Sana Özel</ThemedText>
@@ -206,6 +206,8 @@ export default function ExploreScreen() {
         </ScrollView>
       )}
 
+      {view === 'list' ? (
+      <>
       <View style={styles.tiles}>
         {(
           [
@@ -271,6 +273,8 @@ export default function ExploreScreen() {
         size="small"
         onPress={() => router.push('/suggestions')}
       />
+      </>
+      ) : null}
 
       <ThemedText type="caption" themeColor="textSecondary">
         {loading ? 'Yükleniyor...' : `${visible.length} mekan`}
@@ -400,7 +404,7 @@ const styles = StyleSheet.create({
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   districtRow: { gap: Spacing.two, paddingRight: Spacing.four },
   mapContainer: { flex: 1, paddingBottom: Spacing.three },
-  map: { flex: 1 },
+  map: { flex: 1, minHeight: 320 },
   list: { gap: Spacing.three, paddingBottom: Spacing.four },
   card: { borderRadius: Radius.large, overflow: 'hidden' },
   cover: { aspectRatio: 4 / 3, alignItems: 'center', justifyContent: 'center' },
