@@ -106,7 +106,7 @@ function WeatherFooter({ report, refreshing, onRefresh }: {
   return (
     <View style={styles.footer}>
       <ThemedText type="caption" themeColor="textSecondary" style={styles.main}>
-        Kaynak: Meteoroloji Genel Müdürlüğü · {report.place} · {time} ölçümü · {REFRESH_MINUTES} dakikada bir
+        Kaynak: {report.source ?? 'Meteoroloji Genel Müdürlüğü'} · {report.place} · {time} ölçümü · {REFRESH_MINUTES} dakikada bir
         güncellenir
       </ThemedText>
       <Pressable
@@ -128,7 +128,7 @@ function WeatherFooter({ report, refreshing, onRefresh }: {
 
 /**
  * Mekan sayfası: koordinata en yakın meteoroloji istasyonundan anlık hava durumu ve
- * 3 günlük tahmin. Web'de MGM servisine erişilemediği için hiç gösterilmez.
+ * 3 günlük tahmin. Web'de MGM'ye erişilemediği için Open-Meteo kullanılır.
  */
 export function WeatherCard({ coordinates }: { coordinates: Coordinates }) {
   const theme = useTheme();
