@@ -2,7 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { FlatList, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { personalizeWeights, recommendLocations, type Location, type WithId } from '@repo/shared';
+import {
+  LOCATION_CATEGORIES,
+  personalizeWeights,
+  recommendLocations,
+  type Location,
+  type WithId,
+} from '@repo/shared';
 
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -38,6 +44,7 @@ export default function ExploreScreen() {
   const theme = useTheme();
   const [view, setView] = useState<'list' | 'map'>('list');
   const [filter, setFilter] = useState<LocationFilter>('Tümü');
+  const [category, setCategory] = useState<string | null>(null);
   const [district, setDistrict] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [locations, setLocations] = useState<WithId<Location>[]>([]);
@@ -87,8 +94,12 @@ export default function ExploreScreen() {
     setAttempt((n) => n + 1);
   }
 
-  const visible = filterLocations(locations, { search, filter, district });
-  const districts = districtsOf(locations);
+  // Kategori seçilince ilçe satırı yalnızca o kategoride mekanı olan ilçeleri gösterir;
+  // seçili ilçede o kategoriden mekan yoksa ilçe seçimi yok sayılır.
+  const categories = LOCATION_CATEGORIES.filter((c) => locations.some((l) => l.category === c));
+  const districts = districtsOf(category ? locations.filter((l) => l.category === category) : locations);
+  const activeDistrict = district && districts.includes(district) ? district : null;
+  const visible = filterLocations(locations, { search, filter, district: activeDistrict, category });
 
   function openLocation(location: WithId<Location>) {
     router.push({ pathname: '/location/[id]', params: { id: location.id } });
@@ -163,19 +174,33 @@ export default function ExploreScreen() {
         ))}
       </View>
 
+      {categories.length > 0 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.districtRow}>
+          <Chip label="Tüm Kategoriler" selected={category === null} onPress={() => setCategory(null)} />
+          {categories.map((c) => (
+            <Chip
+              key={c}
+              label={`${categoryEmoji(c)} ${c}`}
+              selected={category === c}
+              onPress={() => setCategory(category === c ? null : c)}
+            />
+          ))}
+        </ScrollView>
+      )}
+
       {districts.length > 0 && (
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.districtRow}
         >
-          <Chip label="Tüm İlçeler" selected={district === null} onPress={() => setDistrict(null)} />
+          <Chip label="Tüm İlçeler" selected={activeDistrict === null} onPress={() => setDistrict(null)} />
           {districts.map((d) => (
             <Chip
               key={d}
               label={d}
-              selected={district === d}
-              onPress={() => setDistrict(district === d ? null : d)}
+              selected={activeDistrict === d}
+              onPress={() => setDistrict(activeDistrict === d ? null : d)}
             />
           ))}
         </ScrollView>
@@ -340,7 +365,8 @@ const CATEGORY_EMOJI: Record<string, string> = {
   Çarşı: '🛍️',
   Sokak: '🚶',
   Ada: '⛴️',
-  Lezzet: '🍰',
+  Kafe: '☕',
+  Restoran: '🍽️',
 };
 
 function categoryEmoji(category?: string) {

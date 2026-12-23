@@ -15,7 +15,7 @@ export const POINTS_PER_CHECKIN = 10;
 export const DUPLICATE_CHECKIN_WINDOW_HOURS = 24;
 
 /** Mekan kategorileri; öneri kuralı için firestore.rules içindeki listeyle aynı olmalı. */
-export const LOCATION_CATEGORIES = ['Tarihi', 'Müze', 'Park', 'Manzara', 'Çarşı', 'Sokak', 'Ada', 'Lezzet'] as const;
+export const LOCATION_CATEGORIES = ['Tarihi', 'Müze', 'Park', 'Manzara', 'Çarşı', 'Sokak', 'Ada', 'Kafe', 'Restoran'] as const;
 
 /** Mekan etiketleri (rozetler için); anahtarlar firestore.rules validLocation listesiyle aynı olmalı. */
 export const LOCATION_TAGS = { kahve: 'Kahve molası' } as const;

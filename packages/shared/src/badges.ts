@@ -55,7 +55,7 @@ export const BADGES: readonly BadgeDefinition[] = [
   { id: 'tarih', title: 'Tarih Meraklısı', description: '3 farklı tarihi yeri gez', icon: 'library-outline', target: 3 },
   { id: 'doga', title: 'Doğa Dostu', description: '3 farklı parkı gez', icon: 'leaf-outline', target: 3 },
   { id: 'manzara', title: 'Manzara Avcısı', description: '3 farklı manzara noktası gez', icon: 'image-outline', target: 3 },
-  { id: 'lezzet', title: 'Gurme', description: '3 farklı lezzet durağına uğra', icon: 'restaurant-outline', target: 3 },
+  { id: 'lezzet', title: 'Gurme', description: '3 farklı restoranda ye', icon: 'restaurant-outline', target: 3 },
   { id: 'semt-semt', title: 'Semt Semt', description: '3 farklı ilçede mekan gez', icon: 'map-outline', target: 3 },
   { id: 'seri', title: 'Üç Gün Üst Üste', description: '3 gün art arda check-in yap', icon: 'flame-outline', target: 3 },
   { id: 'maraton', title: 'Maraton', description: 'Aynı gün 3 farklı ilçede check-in yap', icon: 'walk-outline', target: 3 },
@@ -86,7 +86,7 @@ export const CATEGORY_BADGES: Partial<Record<BadgeId, string>> = {
   tarih: 'Tarihi',
   doga: 'Park',
   manzara: 'Manzara',
-  lezzet: 'Lezzet',
+  lezzet: 'Restoran',
 };
 
 export type BadgeInputs = {

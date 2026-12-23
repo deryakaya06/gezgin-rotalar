@@ -66,13 +66,19 @@ export const ISTANBUL_REGION = {
 export const LOCATION_FILTERS = ['Tümü', 'Yüksek Puanlı (4.5+)', 'Ücretsiz Giriş'] as const;
 export type LocationFilter = (typeof LOCATION_FILTERS)[number];
 
-/** Arama metni (ad, ilçe, kategori), filtre ve ilçeye göre süzer. */
+/** Arama metni (ad, ilçe, kategori), filtre, kategori ve ilçeye göre süzer. */
 export function filterLocations(
   locations: WithId<Location>[],
-  { search, filter, district }: { search: string; filter: LocationFilter; district: string | null }
+  {
+    search,
+    filter,
+    district,
+    category = null,
+  }: { search: string; filter: LocationFilter; district: string | null; category?: string | null }
 ) {
   const q = searchKey(search).replace(/\bcafe\b/g, 'kafe');
   return locations.filter((l) => {
+    if (category && l.category !== category) return false;
     if (district && l.district !== district) return false;
     if (filter === 'Yüksek Puanlı (4.5+)' && (l.rating ?? 0) < 4.5) return false;
     if (filter === 'Ücretsiz Giriş' && !l.isFree) return false;

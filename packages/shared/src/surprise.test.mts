@@ -11,7 +11,7 @@ const candidates: SurpriseCandidate[] = [
   { id: 'muze2', category: 'Müze', coordinates: near(6, 8), score: 0.68 },
   { id: 'park1', category: 'Park', coordinates: near(9, 2), score: 0.9 },
   { id: 'carsi', category: 'Çarşı', coordinates: near(10, -3), score: 0.6 },
-  { id: 'lezzet', category: 'Lezzet', coordinates: near(2, 12), score: 0.55 },
+  { id: 'lezzet', category: 'Restoran', coordinates: near(2, 12), score: 0.55 },
   { id: 'uzak', category: 'Manzara', coordinates: { latitude: 41.17, longitude: 29.05 }, score: 0.95 },
   { id: 'konumsuz', category: 'Tarihi', coordinates: null, score: 1 },
 ];

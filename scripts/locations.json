@@ -510,7 +510,7 @@
     "id": "karakoy-gulluoglu",
     "name": "Karaköy Güllüoğlu",
     "district": "Beyoğlu",
-    "category": "Lezzet",
+    "category": "Kafe",
     "coordinates": {
       "latitude": 41.0249,
       "longitude": 28.981
@@ -528,7 +528,7 @@
     "id": "mandabatmaz",
     "name": "Mandabatmaz",
     "district": "Beyoğlu",
-    "category": "Lezzet",
+    "category": "Kafe",
     "coordinates": {
       "latitude": 41.0328,
       "longitude": 28.9762
@@ -549,7 +549,7 @@
     "id": "fazil-bey-kahvesi",
     "name": "Fazıl Bey'in Türk Kahvesi",
     "district": "Kadıköy",
-    "category": "Lezzet",
+    "category": "Kafe",
     "coordinates": {
       "latitude": 40.9904,
       "longitude": 29.0248
@@ -570,7 +570,7 @@
     "id": "kurukahveci-mehmet-efendi",
     "name": "Kurukahveci Mehmet Efendi",
     "district": "Fatih",
-    "category": "Lezzet",
+    "category": "Kafe",
     "coordinates": {
       "latitude": 41.0166,
       "longitude": 28.9703
@@ -586,5 +586,83 @@
     "coverPhotoUrl": "https://res.cloudinary.com/lgk3ljrv/image/upload/v1798013527/r3xpctpsb8sjgblneepi.jpg",
     "coverPhotoCredit": "Kingbjelica · CC BY-SA 4.0",
     "coverPhotoSource": "https://commons.wikimedia.org/wiki/File:Emin%C3%B6n%C3%BC_Kurukahveci_Mehmet_Efendi_Mahdumlar%C4%B1.jpg"
+  },
+  {
+    "id": "ciya-sofrasi",
+    "name": "Çiya Sofrası",
+    "district": "Kadıköy",
+    "category": "Restoran",
+    "coordinates": {
+      "latitude": 40.9893,
+      "longitude": 29.0244
+    },
+    "rating": 4.6,
+    "isFree": false,
+    "isSponsored": false,
+    "sponsorInfo": null,
+    "description": "Kadıköy Çarşısı'nda, Anadolu'nun unutulmaya yüz tutmuş yöresel yemeklerini pişiren lokanta."
+  },
+  {
+    "id": "pandeli",
+    "name": "Pandeli",
+    "district": "Fatih",
+    "category": "Restoran",
+    "coordinates": {
+      "latitude": 41.0171,
+      "longitude": 28.9712
+    },
+    "rating": 4.5,
+    "isFree": false,
+    "isSponsored": false,
+    "sponsorInfo": null,
+    "description": "Mısır Çarşısı'nın girişindeki turkuaz çinili salonda 1901'den beri hizmet veren tarihi restoran."
+  },
+  {
+    "id": "karakoy-lokantasi",
+    "name": "Karaköy Lokantası",
+    "district": "Beyoğlu",
+    "category": "Restoran",
+    "coordinates": {
+      "latitude": 41.0246,
+      "longitude": 28.98
+    },
+    "rating": 4.5,
+    "isFree": false,
+    "isSponsored": false,
+    "sponsorInfo": null,
+    "description": "Turkuaz çinili duvarlarıyla bilinen, öğlen esnaf yemekleri, akşam meze sunan Karaköy lokantası."
+  },
+  {
+    "id": "haci-abdullah",
+    "name": "Hacı Abdullah Lokantası",
+    "district": "Beyoğlu",
+    "category": "Restoran",
+    "coordinates": {
+      "latitude": 41.0352,
+      "longitude": 28.9803
+    },
+    "rating": 4.5,
+    "isFree": false,
+    "isSponsored": false,
+    "sponsorInfo": null,
+    "description": "1888'den beri Osmanlı mutfağının klasik tencere yemeklerini ve kavanoz turşularını sunan lokanta."
+  },
+  {
+    "id": "sultanahmet-koftecisi",
+    "name": "Tarihi Sultanahmet Köftecisi",
+    "district": "Fatih",
+    "category": "Restoran",
+    "coordinates": {
+      "latitude": 41.008,
+      "longitude": 28.977
+    },
+    "rating": 4.4,
+    "isFree": false,
+    "isSponsored": false,
+    "sponsorInfo": null,
+    "description": "Sultanahmet Meydanı'nda 1920'den beri yalnızca köfte, piyaz ve irmik helvası çıkaran köfteci.",
+    "coverPhotoUrl": "https://res.cloudinary.com/lgk3ljrv/image/upload/v1798015387/u5gqguaz8glxp6iugzxu.jpg",
+    "coverPhotoCredit": "SocraftyMedia · CC BY-SA 3.0",
+    "coverPhotoSource": "https://commons.wikimedia.org/wiki/File:Tarihi_Sultanahmet_K%C3%B6ftecisi.jpg"
   }
 ]

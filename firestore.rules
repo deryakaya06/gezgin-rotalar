@@ -350,7 +350,7 @@ service cloud.firestore {
         || (badgeId == 'tarih' && categoryBadge(uid, ev, 'Tarihi'))
         || (badgeId == 'doga' && categoryBadge(uid, ev, 'Park'))
         || (badgeId == 'manzara' && categoryBadge(uid, ev, 'Manzara'))
-        || (badgeId == 'lezzet' && categoryBadge(uid, ev, 'Lezzet'))
+        || (badgeId == 'lezzet' && categoryBadge(uid, ev, 'Restoran'))
         || (badgeId == 'semt-semt' && districtsBadge(uid, ev))
         || (badgeId == 'seri' && streakBadge(uid, ev))
         || (badgeId == 'maraton' && marathonBadge(uid, ev))
@@ -702,7 +702,7 @@ service cloud.firestore {
         && request.resource.data.district.size() >= 2
         && request.resource.data.district.size() <= 40
         // packages/shared/src/constants.ts LOCATION_CATEGORIES ile aynı olmalı.
-        && request.resource.data.category in ['Tarihi', 'Müze', 'Park', 'Manzara', 'Çarşı', 'Sokak', 'Ada', 'Lezzet']
+        && request.resource.data.category in ['Tarihi', 'Müze', 'Park', 'Manzara', 'Çarşı', 'Sokak', 'Ada', 'Kafe', 'Restoran']
         && request.resource.data.description is string
         && request.resource.data.description.size() <= 500
         && request.resource.data.status == 'pending'

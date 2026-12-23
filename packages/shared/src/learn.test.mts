@@ -32,7 +32,7 @@ function seeded(seed: number) {
  */
 function tasteWorld(seed = 3) {
   const random = seeded(seed);
-  const categories = ['Tarihi', 'Müze', 'Park', 'Lezzet'];
+  const categories = ['Tarihi', 'Müze', 'Park', 'Restoran'];
   const items: ItemInfo[] = categories.flatMap((category, c) =>
     Array.from({ length: 6 }, (_, k) => ({
       id: `${category}-${k}`,

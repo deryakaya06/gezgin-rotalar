@@ -150,7 +150,8 @@ const PERSONAS: Record<string, { title: string; description: string }> = {
   Çarşı: { title: 'Çarşı Kurdu', description: 'Hanların ve çarşıların dilinden anlıyorsun.' },
   Sokak: { title: 'Sokak Kaşifi', description: 'Ara sokakların gizli köşelerini buldun.' },
   Ada: { title: 'Ada Sevdalısı', description: 'Vapur sesi sana tatil demek.' },
-  Lezzet: { title: 'Gurme Gezgin', description: 'Rotanı lezzet durakları çizdi.' },
+  Kafe: { title: 'Kahve Tutkunu', description: 'Rotanı kahve molaları çizdi.' },
+  Restoran: { title: 'Gurme Gezgin', description: 'Rotanı lezzet durakları çizdi.' },
 };
 const DEFAULT_PERSONA = { title: 'Şehir Gezgini', description: 'İstanbul’un dört bir yanını keşfettin.' };
 

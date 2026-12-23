@@ -188,7 +188,8 @@ export const VISIT_MINUTES: Record<string, number> = {
   Çarşı: 60,
   Sokak: 45,
   Ada: 180,
-  Lezzet: 60,
+  Kafe: 40,
+  Restoran: 75,
 };
 export const DEFAULT_VISIT_MINUTES = 45;
 /** Bu mesafeden (kuş uçuşu km) uzun ayaklar yürünmez, toplu taşımayla gidilir sayılır. */
@@ -310,7 +311,7 @@ export type SurpriseRoute = {
 };
 
 /** Hava kötüyken tercih edilen kapalı mekan kategorileri. */
-export const INDOOR_CATEGORIES = ['Müze', 'Çarşı', 'Lezzet'];
+export const INDOOR_CATEGORIES = ['Müze', 'Çarşı', 'Kafe', 'Restoran'];
 /** Hava kötüyken geri düşen açık hava kategorileri. */
 export const OUTDOOR_CATEGORIES = ['Park', 'Ada', 'Manzara', 'Sokak'];
 
