@@ -4,7 +4,12 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { RECOMMENDATION_STRATEGIES, recommendLocations } from '@repo/shared';
+import {
+  RECOMMENDATION_STRATEGIES,
+  personalizeWeights,
+  recommendLocations,
+  type SignalWeights,
+} from '@repo/shared';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -20,8 +25,25 @@ import { useTheme } from '@/hooks/use-theme';
 
 const LIST_SIZE = 15;
 
-/** Kullanıcının seçebildiği iki öneri biçimi. */
-type Mode = 'zevk' | 'benzer';
+/** Kullanıcının seçebildiği öneri biçimleri. */
+type Mode = 'zevk' | 'benzer' | 'populer';
+
+/**
+ * Zevkime Göre ve Benzer Gezginler'de seçeneğin ağırlıkları, cihazda lojistik regresyonla
+ * öğrenilen (ve "Bunu önerme" seçimleriyle kişiselleştirilen) ağırlıklarla bu oranda karışır.
+ * Model kullanıcıya gösterilmez; yalnızca sıralamayı ona göre inceltir.
+ */
+const LEARNED_SHARE = 0.5;
+
+function blend(base: SignalWeights, learned: SignalWeights): SignalWeights {
+  const mix = (k: keyof SignalWeights) => (1 - LEARNED_SHARE) * base[k] + LEARNED_SHARE * learned[k];
+  return {
+    collaborative: mix('collaborative'),
+    content: mix('content'),
+    popularity: mix('popularity'),
+    quality: mix('quality'),
+  };
+}
 
 const MODES: {
   key: Mode;
@@ -41,6 +63,12 @@ const MODES: {
     description: 'Senin gibi gezenlerin gittiği yerler',
     icon: 'people-outline',
   },
+  {
+    key: 'populer',
+    title: 'Popüler',
+    description: 'Bu ara en çok gidilen yerler',
+    icon: 'flame-outline',
+  },
 ];
 
 /** /recommendations — kullanıcının zevkine ya da benzer gezginlere göre mekan önerileri. */
@@ -54,16 +82,27 @@ export default function RecommendationsScreen() {
   const [includeVisited, setIncludeVisited] = useState(false);
   const [freeOnly, setFreeOnly] = useState(false);
 
+  // Genel model (bütün gezginler) + bu kullanıcının "Bunu önerme" seçimleriyle ince ayar.
+  const learnedWeights = useMemo(() => {
+    if (!data || !user || !data.learned.weights) return null;
+    return personalizeWeights(data.model, user.uid, data.learned.model, dismissedIds).weights;
+  }, [data, user, dismissedIds]);
+
+  const weights = useMemo(() => {
+    const base = RECOMMENDATION_STRATEGIES[mode].weights;
+    return mode === 'populer' || !learnedWeights ? base : blend(base, learnedWeights);
+  }, [mode, learnedWeights]);
+
   const recommendations = useMemo(() => {
     if (!data || !user) return [];
     return recommendLocations(data.model, user.uid, {
-      weights: RECOMMENDATION_STRATEGIES[mode].weights,
+      weights,
       includeVisited,
       limit: data.locations.length,
     })
       .filter((r) => !dismissedIds.has(r.id) && (!freeOnly || data.locationsById.get(r.id)?.isFree))
       .slice(0, LIST_SIZE);
-  }, [data, user, mode, includeVisited, freeOnly, dismissedIds]);
+  }, [data, user, weights, includeVisited, freeOnly, dismissedIds]);
 
   const myVisits = user ? (data?.model.matrix.get(user.uid)?.size ?? 0) : 0;
 
@@ -103,7 +142,7 @@ export default function RecommendationsScreen() {
                     pressed && styles.pressed,
                   ]}
                 >
-                  <Ionicons name={m.icon} size={22} color={selected ? theme.primary : theme.textSecondary} />
+                  <Ionicons name={m.icon} size={20} color={selected ? theme.primary : theme.textSecondary} />
                   <ThemedText type="smallBold" style={selected && { color: theme.primary }}>
                     {m.title}
                   </ThemedText>
