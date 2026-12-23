@@ -249,10 +249,7 @@
     "description": "Renkli evleri, antikacıları ve kafeleriyle tarihi semt.",
     "coverPhotoUrl": "https://res.cloudinary.com/lgk3ljrv/image/upload/v1791918839/fqgykxfp6csh4l7azmjt.jpg",
     "coverPhotoCredit": "Antoloji · CC BY-SA 4.0",
-    "coverPhotoSource": "https://commons.wikimedia.org/wiki/File:Balat_houses.jpg",
-    "tags": [
-      "kahve"
-    ]
+    "coverPhotoSource": "https://commons.wikimedia.org/wiki/File:Balat_houses.jpg"
   },
   {
     "id": "dolmabahce-sarayi",
@@ -306,10 +303,7 @@
     "description": "Boğaz kıyısında yürüyüş ve kahve molası için.",
     "coverPhotoUrl": "https://res.cloudinary.com/lgk3ljrv/image/upload/v1791918844/q6ko9odrarjnnjka8dtp.jpg",
     "coverPhotoCredit": "Ahmetbilgin208 · CC BY-SA 4.0",
-    "coverPhotoSource": "https://commons.wikimedia.org/wiki/File:A_Curve_In_Bebek.jpg",
-    "tags": [
-      "kahve"
-    ]
+    "coverPhotoSource": "https://commons.wikimedia.org/wiki/File:A_Curve_In_Bebek.jpg"
   },
   {
     "id": "yildiz-parki",
@@ -381,10 +375,7 @@
     "description": "Duvar resimleri ve küçük kafeleriyle sakin bir semt.",
     "coverPhotoUrl": "https://res.cloudinary.com/lgk3ljrv/image/upload/v1791918848/gbrbvt8il6t8991jojtn.jpg",
     "coverPhotoCredit": "Vano111ru · CC BY-SA 4.0",
-    "coverPhotoSource": "https://commons.wikimedia.org/wiki/File:Konut_%E2%80%94_Rasimpa%C5%9Fa,_Yelde%C4%9Firmeni,_15.jpg",
-    "tags": [
-      "kahve"
-    ]
+    "coverPhotoSource": "https://commons.wikimedia.org/wiki/File:Konut_%E2%80%94_Rasimpa%C5%9Fa,_Yelde%C4%9Firmeni,_15.jpg"
   },
   {
     "id": "kiz-kulesi",
@@ -532,5 +523,68 @@
     "coverPhotoUrl": "https://res.cloudinary.com/lgk3ljrv/image/upload/v1791919766/oi0nmzlqz1ecb4s8umvz.jpg",
     "coverPhotoCredit": "dronepicr · CC BY 2.0",
     "coverPhotoSource": "https://commons.wikimedia.org/wiki/File:Pistachio_Baklava_from_Sarigerme,_Turkey_(49070918302).jpg"
+  },
+  {
+    "id": "mandabatmaz",
+    "name": "Mandabatmaz",
+    "district": "Beyoğlu",
+    "category": "Lezzet",
+    "coordinates": {
+      "latitude": 41.0328,
+      "longitude": 28.9762
+    },
+    "rating": 4.6,
+    "isFree": true,
+    "isSponsored": false,
+    "sponsorInfo": null,
+    "description": "İstiklal'deki Olivya Geçidi'nde, yoğun köpüklü Türk kahvesiyle ünlü küçük kahveci.",
+    "tags": [
+      "kahve"
+    ],
+    "coverPhotoUrl": "https://res.cloudinary.com/lgk3ljrv/image/upload/v1798013517/zjwerypdlydsf4mqj5eq.jpg",
+    "coverPhotoCredit": "Eaeeae · CC BY-SA 3.0",
+    "coverPhotoSource": "https://commons.wikimedia.org/wiki/File:T%C3%BCrk_Kahvesi_-_Bakir_Cezve.jpg"
+  },
+  {
+    "id": "fazil-bey-kahvesi",
+    "name": "Fazıl Bey'in Türk Kahvesi",
+    "district": "Kadıköy",
+    "category": "Lezzet",
+    "coordinates": {
+      "latitude": 40.9904,
+      "longitude": 29.0248
+    },
+    "rating": 4.6,
+    "isFree": true,
+    "isSponsored": false,
+    "sponsorInfo": null,
+    "description": "Kadıköy Çarşı'da, kendi kavurduğu kahvesiyle bilinen köklü Türk kahvecisi.",
+    "tags": [
+      "kahve"
+    ],
+    "coverPhotoUrl": "https://res.cloudinary.com/lgk3ljrv/image/upload/v1798013522/zifyxlr2aigbpixi3fx3.jpg",
+    "coverPhotoCredit": "Eaeeae · CC BY-SA 3.0",
+    "coverPhotoSource": "https://commons.wikimedia.org/wiki/File:T%C3%BCrk_Kahvesi_-_Bakir_Cezve.jpg"
+  },
+  {
+    "id": "kurukahveci-mehmet-efendi",
+    "name": "Kurukahveci Mehmet Efendi",
+    "district": "Fatih",
+    "category": "Lezzet",
+    "coordinates": {
+      "latitude": 41.0166,
+      "longitude": 28.9703
+    },
+    "rating": 4.7,
+    "isFree": true,
+    "isSponsored": false,
+    "sponsorInfo": null,
+    "description": "Mısır Çarşısı'nın yanında, 1871'den beri taze çekilmiş Türk kahvesi satan tarihi dükkân.",
+    "tags": [
+      "kahve"
+    ],
+    "coverPhotoUrl": "https://res.cloudinary.com/lgk3ljrv/image/upload/v1798013527/r3xpctpsb8sjgblneepi.jpg",
+    "coverPhotoCredit": "Kingbjelica · CC BY-SA 4.0",
+    "coverPhotoSource": "https://commons.wikimedia.org/wiki/File:Emin%C3%B6n%C3%BC_Kurukahveci_Mehmet_Efendi_Mahdumlar%C4%B1.jpg"
   }
 ]

@@ -19,6 +19,9 @@ const COMMONS_FILES = {
   'pera-muzesi': 'Istanbul Beyoglu Pera museum.jpg',
   'moda-sahili': 'Moda Park - panoramio.jpg',
   'camlica-tepesi': 'Çamlıca Hill public park.jpg',
+  // Bu kahvecilerin serbest lisanslı fotoğrafı yok; ünlü oldukları Türk kahvesi gösterilir.
+  'mandabatmaz': 'Türk_Kahvesi_-_Bakir_Cezve.jpg',
+  'fazil-bey-kahvesi': 'Türk_Kahvesi_-_Bakir_Cezve.jpg',
 };
 
 // Wikipedia'nın ana görseli kapak için uygun olmayanlarda (logo, harita, kolaj)
