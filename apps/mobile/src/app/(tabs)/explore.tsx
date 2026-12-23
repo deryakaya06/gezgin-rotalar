@@ -180,7 +180,7 @@ export default function ExploreScreen() {
           {categories.map((c) => (
             <Chip
               key={c}
-              label={`${categoryEmoji(c)} ${c}`}
+              label={c}
               selected={category === c}
               onPress={() => setCategory(category === c ? null : c)}
             />
