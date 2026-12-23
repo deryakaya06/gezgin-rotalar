@@ -8,7 +8,7 @@ import {
   type KulturListing,
 } from '@repo/shared';
 
-import { withOfflineFallback } from '@/services/offline-cache';
+import { loadOffline, withOfflineFallback } from '@/services/offline-cache';
 import { dayKey } from '@/utils/route';
 
 /**
@@ -25,7 +25,9 @@ const KULTUR_API = 'https://kultur.istanbul/wp-json/wp/v2/event_listing';
 const CACHE_MS = 30 * 60 * 1000;
 const TIMEOUT_MS = 15_000;
 /** Kültür AŞ'de tarih için her etkinliğin sayfası açılır; aynı anda en fazla bu kadar istek. */
-const PAGE_CONCURRENCY = 4;
+const PAGE_CONCURRENCY = 8;
+/** Son çekilen program bu anahtarla cihazda saklanır (withOfflineFallback). */
+const SAVED_KEY = 'culture-events';
 
 export type EventsResult = {
   events: CultureEvent[];
@@ -85,32 +87,96 @@ const SOURCES: [string, () => Promise<CultureEvent[]>][] = [
   ['İBB Kültür AŞ', loadKultur],
 ];
 
-let cache: { at: number; result: Promise<EventsResult> } | null = null;
+type CacheEntry = {
+  at: number;
+  result: Promise<EventsResult>;
+  /** Çekim sürerken o ana kadar gelen kaynaklar; sonradan katılan ekranlar da hemen görür. */
+  partial: EventsResult | null;
+  listeners: Set<(partial: EventsResult) => void>;
+};
 
-async function loadAll(): Promise<EventsResult> {
+let cache: CacheEntry | null = null;
+
+/** Bitenleri ayıklar; yalnızca bugün ve sonrasında süren etkinlikler kalır. */
+function upcoming(events: CultureEvent[]) {
   const today = dayKey(new Date());
-  const settled = await Promise.allSettled(SOURCES.map(([, load]) => load()));
+  return events.filter((e) => e.endDate >= today);
+}
+
+/**
+ * İki kaynak paralel çekilir. onPartial, her kaynak geldikçe o ana kadar gelenlerle çağrılır:
+ * hızlı gelen Şehir Tiyatroları, sayfa sayfa okunan Kültür AŞ'yi beklemeden gösterilir.
+ */
+async function loadAll(onPartial?: (partial: EventsResult) => void): Promise<EventsResult> {
+  const arrived: CultureEvent[][] = [];
+  const settled = await Promise.allSettled(
+    SOURCES.map(([, load]) =>
+      load().then((events) => {
+        arrived.push(events);
+        onPartial?.({ events: upcoming(arrived.flat()), failedSources: [], fetchedAt: new Date() });
+        return events;
+      })
+    )
+  );
   const failedSources = SOURCES.filter((_, i) => settled[i].status === 'rejected').map(([name]) => name);
   settled.forEach((s, i) => {
     if (s.status === 'rejected') console.log(`${SOURCES[i][0]} alınamadı:`, (s.reason as Error).message);
   });
   if (failedSources.length === SOURCES.length) throw new Error('Etkinlik kaynaklarına ulaşılamadı.');
 
-  const events = settled
-    .flatMap((s) => (s.status === 'fulfilled' ? s.value : []))
-    .filter((e) => e.endDate >= today);
+  const events = upcoming(settled.flatMap((s) => (s.status === 'fulfilled' ? s.value : [])));
   return { events, failedSources, fetchedAt: new Date() };
 }
 
-/** Bugünden itibaren İstanbul'daki tiyatro ve sergiler; force önbelleği atlar. */
-export function fetchCultureEvents({ force = false }: { force?: boolean } = {}): Promise<EventsResult> {
-  if (!force && cache && Date.now() - cache.at < CACHE_MS) return cache.result;
+/**
+ * Bugünden itibaren İstanbul'daki tiyatro ve sergiler; force önbelleği atlar.
+ * onPartial, süren bir çekimde kaynaklar geldikçe çağrılır (çekim bitmişse çağrılmaz).
+ */
+export function fetchCultureEvents({
+  force = false,
+  onPartial,
+}: { force?: boolean; onPartial?: (partial: EventsResult) => void } = {}): Promise<EventsResult> {
+  if (!force && cache && Date.now() - cache.at < CACHE_MS) {
+    const hit = cache;
+    if (onPartial) {
+      if (hit.partial) onPartial(hit.partial);
+      hit.listeners.add(onPartial);
+      hit.result.finally(() => hit.listeners.delete(onPartial)).catch(() => {});
+    }
+    return hit.result;
+  }
+  const listeners = new Set<(partial: EventsResult) => void>(onPartial ? [onPartial] : []);
+  const entry: CacheEntry = { at: Date.now(), result: null!, partial: null, listeners };
   // Çevrimdışıyken son çekilen program gelir (fetchedAt eski saati gösterir).
-  const result = withOfflineFallback('culture-events', loadAll).then((r) => r.data);
-  const entry = { at: Date.now(), result };
+  entry.result = withOfflineFallback(SAVED_KEY, () =>
+    loadAll((partial) => {
+      entry.partial = partial;
+      for (const listener of entry.listeners) listener(partial);
+    })
+  ).then((r) => r.data);
   cache = entry;
-  result.catch(() => {
-    if (cache === entry) cache = null;
-  });
-  return result;
+  entry.result
+    .finally(() => {
+      entry.listeners.clear();
+      entry.partial = null;
+    })
+    .catch(() => {
+      if (cache === entry) cache = null;
+    });
+  return entry.result;
+}
+
+/**
+ * Cihazda saklanan son program (biten etkinlikler ayıklanır). Ekran açılır açılmaz bu
+ * gösterilir, güncel program arkada çekilir.
+ */
+export async function loadSavedCultureEvents(): Promise<EventsResult | null> {
+  if (!isEventsAvailable) return null;
+  const saved = await loadOffline<EventsResult>(SAVED_KEY);
+  return saved ? { ...saved.data, events: upcoming(saved.data.events) } : null;
+}
+
+/** Keşfet açılınca program arkada çekilmeye başlar; banda dokunulduğunda hazır olur. */
+export function prefetchCultureEvents() {
+  if (isEventsAvailable) fetchCultureEvents().catch(() => {});
 }

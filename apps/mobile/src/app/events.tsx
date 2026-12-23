@@ -47,7 +47,8 @@ export default function EventsScreen() {
   );
   const [kind, setKind] = useState<CultureEventKind | 'hepsi'>('hepsi');
   const [onlyAvailable, setOnlyAvailable] = useState(false);
-  const { available, events, failedSources, fetchedAt, loading, error, refreshing, refresh } = useCultureEvents();
+  const { available, events, failedSources, fetchedAt, loading, updating, error, refreshing, refresh } =
+    useCultureEvents();
 
   // Plan tarihi seçicinin dışındaysa o gün de listeye eklenir.
   const dayOptions = days.some((d) => d.key === date)
@@ -101,6 +102,11 @@ export default function EventsScreen() {
                 <ThemedText style={{ color: theme.danger }}>{error}</ThemedText>
               ) : (
                 <>
+                  {updating ? (
+                    <ThemedText type="caption" themeColor="textSecondary">
+                      Program güncelleniyor...
+                    </ThemedText>
+                  ) : null}
                   {plays.length > 0 ? (
                     <View>
                       <ThemedText type="heading">Sahnede ({plays.length})</ThemedText>
@@ -113,7 +119,7 @@ export default function EventsScreen() {
                       {exhibitions.map((e) => <EventRow key={e.id} event={e} />)}
                     </View>
                   ) : null}
-                  {onDay.length === 0 ? (
+                  {onDay.length === 0 && !updating ? (
                     <ThemedText themeColor="textSecondary">
                       Bu gün için {kind === 'sergi' ? 'sergi' : kind === 'tiyatro' ? 'oyun' : 'etkinlik'} bulunamadı.
                       Şehir Tiyatroları programı bu ay ve gelecek ay için yayınlanır.

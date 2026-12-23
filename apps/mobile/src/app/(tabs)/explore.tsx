@@ -27,6 +27,7 @@ import { useAuth } from '@/context/auth';
 import { useDismissedPlaces } from '@/hooks/use-dismissed-places';
 import { useRecommender } from '@/hooks/use-recommender';
 import { useTheme } from '@/hooks/use-theme';
+import { prefetchCultureEvents } from '@/services/events';
 import {
   LOCATION_FILTERS,
   districtsOf,
@@ -72,6 +73,11 @@ export default function ExploreScreen() {
 
   const [loadFailed, setLoadFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+
+  // Tiyatro ve sergiler arkada çekilmeye başlar; banda dokunulunca hazır olur.
+  useEffect(() => {
+    prefetchCultureEvents();
+  }, []);
 
   useEffect(() => {
     fetchLocations()
